@@ -171,13 +171,18 @@ class LanNode:
     async def _serve_peer(self, ws, peer: str, dialer: str, name: str) -> None:
         existing = self.peers.get(peer)
         if existing:
-            # Both sides may dial each other; keep the connection dialed by the smaller id,
-            # which both ends agree on without talking.
-            preferred = min(self.me, peer)
-            if existing[1] == preferred or dialer != preferred:
-                await ws.close()
-                return
-            await existing[0].close()
+            if existing[1] == dialer:
+                # Same side dialed again (e.g. the phone reconnecting after Wi-Fi blipped): the old
+                # socket is probably half-dead, so the newer connection wins.
+                await existing[0].close()
+            else:
+                # Both sides dialed each other; keep the connection dialed by the smaller id,
+                # which both ends agree on without talking.
+                preferred = min(self.me, peer)
+                if existing[1] == preferred or dialer != preferred:
+                    await ws.close()
+                    return
+                await existing[0].close()
         self.peers[peer] = (ws, dialer, name)
         log.info("nearby: connected to %s (%d device(s))", name, len(self.peers))
         try:

@@ -1,5 +1,9 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths-ignore: ["android/**"]
 jobs:
   test:
     strategy:

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nearby sync talks ws:// to your computer's LAN address. Every clip is already sealed with
+     XSalsa20-Poly1305 under the group key, so the transport only ever carries ciphertext.
+     Use wss:// for a relay on the public internet. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
