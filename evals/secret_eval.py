@@ -23,7 +23,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--show-errors", action="store_true")
     args = ap.parse_args()
-    rows = [json.loads(l) for l in DATA.read_text().splitlines() if l.strip()]
+    rows = [json.loads(l) for l in DATA.read_text(encoding="utf-8").splitlines() if l.strip()]
     tp = fp = fn = tn = 0
     by_cat: dict[str, list[int]] = {}
     for r in rows:

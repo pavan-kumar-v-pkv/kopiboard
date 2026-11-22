@@ -33,13 +33,13 @@ class SyncClient:
 
     def _last_seq(self) -> int:
         try:
-            return int(self._seq_path.read_text())
+            return int(self._seq_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return 0
 
     def _save_seq(self, seq: int) -> None:
         if seq > self._last_seq():
-            self._seq_path.write_text(str(seq))
+            self._seq_path.write_text(str(seq), encoding="utf-8")
 
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()

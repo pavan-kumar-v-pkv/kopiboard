@@ -35,7 +35,7 @@ def create_app(engine: Engine, sync=None, lan=None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index():
-        return (Path(__file__).parent / "static" / "index.html").read_text()
+        return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
     @app.get("/api/search")
     def api_search(q: str = "", k: int = 25, mode: str = "hybrid"):

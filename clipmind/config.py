@@ -66,7 +66,7 @@ def config_path() -> Path:
 def load_settings() -> Settings:
     path = config_path()
     if path.exists():
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
         known = {k: v for k, v in raw.items() if k in Settings.__dataclass_fields__}
         return Settings(**known)
     s = Settings()
@@ -76,7 +76,7 @@ def load_settings() -> Settings:
 
 def save_settings(s: Settings) -> None:
     path = config_path()
-    path.write_text(json.dumps(asdict(s), indent=2))
+    path.write_text(json.dumps(asdict(s), indent=2), encoding="utf-8")
     try:
         os.chmod(path, 0o600)  # the group key lives here
     except OSError:

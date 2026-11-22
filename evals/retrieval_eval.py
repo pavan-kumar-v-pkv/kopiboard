@@ -28,7 +28,7 @@ NOW = datetime(2026, 11, 21, 18, 0)  # Saturday evening; "last tuesday" = Nov 17
 
 
 def load(name):
-    return [json.loads(l) for l in (DATA / name).read_text().splitlines() if l.strip()]
+    return [json.loads(l) for l in (DATA / name).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
 def build_store(path: Path) -> dict[int, str]:
@@ -86,7 +86,7 @@ def main():
     for r in rows:
         print(f"{r['mode']:<8}{r['hit@1']:>8.2f}{r['hit@5']:>8.2f}{r['mrr']:>8.2f}{r['p50_ms']:>9.1f}{r['p95_ms']:>9.1f}")
     if args.json:
-        args.json.write_text(json.dumps({"embedder": get_embedder().name, "results": rows}, indent=2))
+        args.json.write_text(json.dumps({"embedder": get_embedder().name, "results": rows}, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
