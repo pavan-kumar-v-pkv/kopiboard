@@ -4,7 +4,7 @@
 
 Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboard works but across platforms. A week later, search for *"that docker command I copied last Tuesday"* or *"the screenshot with the invoice number"* and get it back in milliseconds. API keys and passwords are caught before they're synced or indexed.
 
-> Status: v0.1. The desktop agent (macOS, Windows, Linux), the zero-knowledge relay, hybrid search and the secret guard work and are tested. The Android client is next (see roadmap).
+> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested. The Android app hasn't been run on a real phone yet, so expect rough edges.
 
 ---
 
@@ -17,6 +17,7 @@ clipmind treats your clipboard as **searchable memory**:
 | | Plain clipboard sync | clipmind |
 |---|---|---|
 | Mac ⇄ Windows ⇄ Linux | ✓ | ✓ |
+| Android phone ⇄ computer | partly | ✓ automatic to the phone, one tap from the phone |
 | Universal clipboard on the same Wi-Fi, no server needed | rarely | ✓ Bonjour discovery + direct encrypted link |
 | End-to-end encrypted, self-hostable relay | sometimes | ✓ (relay sees ciphertext only) |
 | Searchable history | keyword, if any | hybrid keyword + semantic, with time and type filters |
@@ -104,6 +105,21 @@ clipmind search "invoice screenshot" --copy 1
 clipmind history
 ```
 
+### Android
+
+Download `clipmind-android.apk` from the [android-latest release](../../releases/tag/android-latest) on your phone, install it (allow installs from your browser), then:
+
+1. On your computer, run `clipmind pair-code` (`pip install -e ".[qr]"` makes it show a QR code).
+2. In the app, tap **Scan QR code**, or paste the code.
+3. Allow notifications, and set **Battery → Unrestricted** for clipmind (Samsung phones close background apps aggressively).
+
+| Direction | How |
+|---|---|
+| Computer → phone | Automatic. A foreground service keeps the connection open and puts each new clip on the phone's clipboard. |
+| Phone → computer | One tap: the **Send clip** Quick Settings tile, the notification's **Send clipboard** button, or **Share → Send to computer** from any app. Android 10+ doesn't let any app read the clipboard in the background, so this can't be fully automatic. |
+
+The phone finds your computer over Bonjour on the same Wi-Fi and dials it directly. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
+
 **Sync modes:** `clipmind mode everywhere` (nearby + relay, the default), `clipmind mode nearby` (same network only, like Apple's), or `clipmind mode off-lan` (relay only).
 
 Or open `http://127.0.0.1:8765`: type a query, use ↑/↓ to move, and press Enter to copy.
@@ -143,6 +159,7 @@ The one known miss is a 26-character random password with no label. Its entropy 
 python evals/retrieval_eval.py --show-misses
 python evals/secret_eval.py --show-errors
 pytest -q        # 56 tests: end-to-end sync through the relay, nearby sync with real mDNS discovery, intruder rejection
+cd android && ./gradlew testDebugUnitTest   # Android crypto + secret guard must match the Python implementation byte-for-byte
 ```
 
 ## Security model
@@ -169,7 +186,8 @@ Not covered in v1: metadata (when you copy, roughly how much) is visible to the 
 - [x] Zero-knowledge relay with offline backlog, rate limits, Docker
 - [x] Universal clipboard: Bonjour discovery, direct authenticated LAN sync, nearby-only mode, handoff window
 - [x] Retrieval and secret evals in CI
-- [ ] **Android client** (Kotlin): foreground service, a Quick Settings tile and share target for phone→desktop (Android 10+ blocks background clipboard reads), automatic desktop→phone
+- [x] **Android app** (Kotlin + Compose): automatic computer→phone, Quick Settings tile / notification / Share for phone→computer, QR pairing, nearby + relay
+- [ ] Android: clipboard history search on the phone, Material You widget
 - [ ] Menu-bar/tray app with a global hotkey (Tauri)
 - [ ] Files and copied file paths
 - [ ] PAKE short pairing codes, key rotation, per-device Ed25519 keys
@@ -193,6 +211,7 @@ clipmind/
   web.py, static/  local search UI + JSON API (/api/search, /api/metrics)
   cli.py           init, join, run, search, history, stats, reindex
 relay/             zero-knowledge relay server + Dockerfile
+android/           Android app: Java crypto core (tested against PyNaCl vectors), Kotlin transports, service, UI
 evals/             retrieval + secret-guard evals and datasets
 tests/             56 tests incl. end-to-end relay and nearby sync
 docs/PROTOCOL.md   wire format, key derivation, threat model, v2 plan
