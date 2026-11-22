@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clipmind"
+version = "0.1.0"
+description = "End-to-end encrypted cross-device clipboard with semantic search and a secret guard"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "pynacl>=1.5",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "websockets>=12",
+  "typer>=0.12",
+  "numpy>=1.26",
+  "pillow>=10",
+  "pyperclip>=1.8",
+]
+
+[project.optional-dependencies]
+# Real semantic embeddings (ONNX, runs locally, ~130 MB model download on first use)
+embed = ["fastembed>=0.3"]
+# Native clipboard image write + concealed-type detection + Apple Vision OCR on macOS
+mac = ["pyobjc-framework-Cocoa>=10", "pyobjc-framework-Vision>=10", "pyobjc-framework-Quartz>=10"]
+# Native clipboard image write + exclusion-format detection on Windows
+windows = ["pywin32>=306", "winrt-Windows.Media.Ocr>=2", "winrt-Windows.Graphics.Imaging>=2", "winrt-Windows.Storage.Streams>=2", "winrt-Windows.Globalization>=2", "winrt-Windows.Foundation>=2"]
+# Fallback OCR anywhere (needs the tesseract binary installed)
+tesseract = ["pytesseract>=0.3"]
+qr = ["qrcode>=7"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+clipmind = "clipmind.cli:app"
+clipmind-relay = "relay.server:main"
+
+[tool.setuptools.packages.find]
+include = ["clipmind*", "relay*"]
+
+[tool.setuptools.package-data]
+clipmind = ["static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

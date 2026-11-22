@@ -1,0 +1,182 @@
+# clipmind
+
+**An end-to-end encrypted clipboard that syncs across your devices and remembers everything you copied, without remembering your passwords.**
+
+Copy on your Mac and paste on your Windows PC. A week later, search for *"that docker command I copied last Tuesday"* or *"the screenshot with the invoice number"* and get it back in milliseconds. API keys and passwords are caught before they're synced or indexed.
+
+> Status: v0.1. The desktop agent (macOS, Windows, Linux), the zero-knowledge relay, hybrid search and the secret guard work and are tested. The Android client is next (see roadmap).
+
+---
+
+## Why
+
+Clipboard sync between platforms is patchy. Apple's Universal Clipboard is Apple-only, and Phone Link mostly covers Windows and Android. The tools that do work across platforms (KDE Connect, ClipCascade and others) treat the clipboard as a pipe, so once something scrolls out of history it's gone.
+
+clipmind treats your clipboard as **searchable memory**:
+
+| | Plain clipboard sync | clipmind |
+|---|---|---|
+| Mac ⇄ Windows ⇄ Linux | ✓ | ✓ |
+| End-to-end encrypted, self-hostable relay | sometimes | ✓ (relay sees ciphertext only) |
+| Searchable history | keyword, if any | hybrid keyword + semantic, with time and type filters |
+| Text inside screenshots | ✗ | ✓ OCR (Apple Vision / Windows OCR / Tesseract) |
+| Never syncs secrets | ✗ | ✓ 18 credential formats + entropy + password-manager hints |
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Mac["MacBook (agent)"]
+    W1[Clipboard watcher] --> G1{Secret guard}
+    G1 -- secret --> X1[dropped / masked locally]
+    G1 -- ok --> H1[(History<br/>SQLite FTS5 + vectors)]
+    G1 -- ok --> S1[Seal<br/>XSalsa20-Poly1305]
+  end
+  S1 -- ciphertext --> R[[Relay<br/>zero-knowledge<br/>24h backlog]]
+  R -- ciphertext --> O2
+  subgraph Win["Windows PC (agent)"]
+    O2[Open + verify] --> G2{Secret guard}
+    G2 --> H2[(History)]
+    G2 --> C2[Write to clipboard<br/>loop-safe]
+  end
+  H1 --> Q[Search UI · CLI<br/>hybrid retrieval]
+```
+
+* **Watcher.** Uses the OS change counter (`NSPasteboard.changeCount`, `GetClipboardSequenceNumber`) so it only reads the clipboard when it changes. It skips copies marked concealed by password managers (`org.nspasteboard.ConcealedType`, `ExcludeClipboardContentFromMonitorProcessing`).
+* **Secret guard.** Provider regexes (AWS, GitHub, OpenAI, Anthropic, Slack, Stripe, private keys, JWTs, DB URLs…), `password=` style assignments, and length-aware entropy. Detected secrets are never synced. By default they're not stored either, or they can be stored masked.
+* **Crypto.** One 32-byte group key per set of devices. It's moved by pairing code or QR and never through the relay. The relay routes by a keyed-BLAKE2b token, so it can't read, alter or forge clips. Full details are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+* **Search.** The query parser pulls out time ("last tuesday", "yesterday", "3 days ago") and type ("screenshot") filters. BM25 (FTS5) and vector search then run in parallel and merge with Reciprocal Rank Fusion plus a small recency prior. Embeddings run locally: `bge-small-en-v1.5` via ONNX, or a dependency-free n-gram hash embedder as fallback.
+* **OCR.** Runs in a background worker using the OS engine. A screenshot of a key gets its OCR text masked before indexing.
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/pavan-kumar-v-pkv/clipmind && cd clipmind
+pip install -e ".[embed,qr]"          # + ".[mac]" on macOS, ".[windows]" on Windows
+```
+
+**1. Run a relay** somewhere both machines can reach: a home server, a $4 VPS, or just your laptop on the same Wi-Fi or Tailscale network.
+
+```bash
+clipmind-relay --port 8787
+# or: docker build -f relay/Dockerfile -t clipmind-relay . && docker run -p 8787:8787 clipmind-relay
+```
+
+Use `wss://` behind a TLS proxy (Caddy, Cloudflare Tunnel) if the relay is on the public internet. Clips are already end-to-end encrypted, but TLS hides metadata.
+
+**2. Pair your devices**
+
+```bash
+# on the Mac
+clipmind init --relay ws://100.101.42.7:8787     # prints a pairing code + QR
+
+# on the Windows PC
+clipmind join 'clipmind1:eyJ2Ijox...'
+```
+
+**3. Run the agent on each device**
+
+```bash
+clipmind run            # watches clipboard, syncs, serves the UI at http://127.0.0.1:8765
+```
+
+**4. Search**
+
+```bash
+clipmind search "docker command last tuesday"
+clipmind search "invoice screenshot" --copy 1
+clipmind history
+```
+
+Or open `http://127.0.0.1:8765`: type a query, use ↑/↓ to move, and press Enter to copy.
+
+To start the agent at login, add `clipmind run` as a macOS Login Item via a LaunchAgent, or put a Windows Task Scheduler task at logon.
+
+## Evaluation
+
+Two eval suites live in `evals/` and run in CI. The secret-guard job fails the build if recall drops below 0.95.
+
+### Retrieval: does search find the clip you meant?
+
+A synthetic week of realistic history (50 clips: shell commands, SQL, links, notes, and 5 OCR'd screenshots) with 35 labelled queries. The queries mix keyword, paraphrase, temporal ("last tuesday", "yesterday") and image queries.
+
+| Mode | hit@1 | hit@5 | MRR | p50 latency |
+|---|---|---|---|---|
+| Keyword only (FTS5/BM25) | 0.74 | 0.89 | 0.80 | 0.1 ms |
+| Vector only (hash n-gram embedder) | 0.31 | 0.86 | 0.56 | 0.2 ms |
+| **Hybrid (RRF)** | **0.74** | **0.91** | **0.82** | 0.3 ms |
+| Hybrid with `bge-small-en-v1.5` | run `CLIPMIND_EMBEDDER=fast python evals/retrieval_eval.py` | | | |
+
+What the misses show: the offline hash embedder is lexical, so pure paraphrases fail ("undo last commit" → `git reset --soft HEAD~1`, "jira ticket" → an `atlassian.net` URL). That gap is what the real embedding model is for. CI publishes both result sets as artifacts.
+
+### Secret guard: precision and recall
+
+70 labelled snippets: 30 fake credentials across 9 categories, and 40 safe look-alikes such as hashes, UUIDs, `os.getenv(...)`, placeholders and integrity hashes.
+
+| Precision | Recall | F1 |
+|---|---|---|
+| 1.00 | 0.97 | 0.98 |
+
+The one known miss is a 26-character random password with no label. Its entropy sits right at the threshold, and lowering the bar further starts flagging identifiers.
+
+**Caveat:** I wrote both eval sets, and I fixed three false positives (the `getpass`/`getenv` calls and SRI hashes) after running against them, so these numbers are optimistic. The next step is a held-out set built from real (scrubbed) clipboard logs.
+
+```bash
+python evals/retrieval_eval.py --show-misses
+python evals/secret_eval.py --show-errors
+pytest -q        # 50 tests, including an end-to-end two-device sync through the relay
+```
+
+## Security model
+
+| Threat | Mitigation |
+|---|---|
+| Relay operator reads your clips | E2E encryption; relay only ever holds ciphertext |
+| Relay forges or edits clips | Poly1305 MAC; receivers drop anything that doesn't verify |
+| Replay of old messages | Message ids are unique in history, so replays are no-ops |
+| Stranger joins your room | Room requires a token derived from the group key |
+| Password manager copies get synced | Concealed-type hints from the OS are respected |
+| You paste an API key | Secret guard on send *and* receive; masked or dropped |
+| A website talks to the local UI | UI binds to 127.0.0.1 with a Host-header check (DNS rebinding) and a custom header on writes (CSRF) |
+| Laptop stolen | History is plaintext SQLite on disk; rely on FileVault or BitLocker |
+
+Not covered in v1: metadata (when you copy, roughly how much) is visible to the relay, there's no key rotation (re-pair to rotate), and there are no per-device keys. See the v2 plan in [PROTOCOL.md](docs/PROTOCOL.md).
+
+## Roadmap
+
+- [x] Desktop agent: text and image sync, history, hybrid search, OCR, secret guard
+- [x] Zero-knowledge relay with offline backlog, rate limits, Docker
+- [x] Retrieval and secret evals in CI
+- [ ] **Android client** (Kotlin): foreground service, a Quick Settings tile and share target for phone→desktop (Android 10+ blocks background clipboard reads), automatic desktop→phone
+- [ ] Menu-bar/tray app with a global hotkey (Tauri)
+- [ ] Files and copied file paths
+- [ ] PAKE short pairing codes, key rotation, per-device Ed25519 keys
+- [ ] LAN direct path (mDNS + Noise) so clips skip the relay at home
+- [ ] "Ask your clipboard": a local LLM answers questions over history ("what was the PNR for my Delhi flight?")
+
+## Project layout
+
+```
+clipmind/
+  clipboard.py     OS watcher, concealed-type detection, loop prevention
+  secret_guard.py  credential regexes, assignment + entropy rules, masking
+  crypto.py        group key, relay token, SecretBox sealing, pairing codes
+  engine.py        ingest pipeline for local and remote clips, metrics
+  store.py         SQLite + FTS5 + embeddings, dedupe, retention
+  search.py        query parser (time/type), BM25 + vector, RRF fusion
+  embed.py         bge-small (ONNX) or offline hash embedder
+  ocr.py           Apple Vision / Windows OCR / Tesseract
+  sync.py          WebSocket client with backoff and catch-up
+  web.py, static/  local search UI + JSON API (/api/search, /api/metrics)
+  cli.py           init, join, run, search, history, stats, reindex
+relay/             zero-knowledge relay server + Dockerfile
+evals/             retrieval + secret-guard evals and datasets
+tests/             50 tests incl. end-to-end relay sync
+docs/PROTOCOL.md   wire format, key derivation, threat model, v2 plan
+```
+
+## License
+
+MIT

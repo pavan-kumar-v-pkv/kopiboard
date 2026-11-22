@@ -1,0 +1,80 @@
+# clipmind sync protocol (v1)
+
+## Goals
+
+1. The relay must not be able to read, alter or forge clips.
+2. Pairing must not send the key through the relay.
+3. A device that was offline catches up when it reconnects.
+4. Secrets never leave the device that copied them.
+
+## Keys
+
+| Value | Derivation | Who knows it |
+|---|---|---|
+| `K` group key | 32 random bytes (libsodium `randombytes`) | your devices only |
+| `token` | `BLAKE2b(key=K, person="clipmind-relay")`, 32 bytes hex | your devices, sent to relay on connect |
+| `room` | `sha256(token)[:32]` | relay (routing key) |
+
+The relay sees `token` at auth time, but can't go backwards from it to `K`
+(BLAKE2b is a PRF keyed with `K`).
+
+## Pairing
+
+`clipmind init --relay <url>` generates `K` and prints a pairing code:
+
+```
+clipmind1:<base64url({"v":1,"r":"<relay url>","k":"<base64url K>"})>
+```
+
+It is shown as text and (optionally) a QR code. You move it to the other device yourself
+(scan, AirDrop, or paste), so `K` never touches the relay. **The code is as sensitive as a password.**
+
+## Message format
+
+Plaintext payload (before sealing):
+
+```json
+{"type":"clip","id":"<16 hex>","kind":"text","text":"...",
+ "ts":1763712000.12,"device":"macbook-air","device_id":"<12 hex>"}
+{"type":"clip","id":"...","kind":"image","mime":"image/png","image_b64":"...", ...}
+```
+
+Sealed with `crypto_secretbox` (XSalsa20-Poly1305, random 24-byte nonce prepended), base64.
+
+Envelope on the wire:
+
+```json
+client → relay   {"t":"auth","token":"<64 hex>","since":<last seq seen>}
+relay  → client  {"t":"ok","room":"<8 hex>","peers":2,"seq":41}
+client → relay   {"t":"msg","id":"<16 hex>","data":"<sealed>"}
+relay  → peers   {"t":"msg","seq":42,"id":"...","data":"<sealed>"}
+relay  → sender  {"t":"ack","id":"...","seq":42}
+```
+
+The relay keeps the last 50 messages per room for 24 h. On connect it replays every
+buffered message with `seq > since`.
+
+## Receiver checks
+
+1. Decrypt with `K`; drop on MAC failure (wrong group or tampered).
+2. Drop messages whose `device_id` is our own (echo).
+3. Run the secret guard again (defence in depth if a peer runs older rules).
+4. Insert by `id`, so a replayed message never creates a second history row.
+5. Images must be PNG and under `max_image_bytes`.
+6. Write to the clipboard and record the content hash, so the local watcher doesn't
+   bounce it back out (loop prevention).
+
+## What the relay can still learn
+
+The relay can see when you copy something, roughly how big it is, and how many devices
+you have online. It can also drop or delay messages. Padding and cover traffic are out
+of scope for v1.
+
+## v2 plan
+
+* **Short pairing codes via PAKE (SPAKE2/CPace).** A 6-digit code typed on the phone
+  would derive `K` without the relay learning it. That replaces moving the long code by hand.
+* **Key rotation and device removal.** Today you `unpair`, `init` a new group and re-join.
+  v2 would add a signed device list and a re-key message.
+* **Per-device signing keys (Ed25519)**, so a compromised device can be identified and evicted.
+* **LAN direct path** (mDNS discovery + Noise handshake) so clips skip the relay at home.

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clipmind</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#e6e8ec; --muted:#8a919e; --accent:#7aa2f7; --warn:#e0af68; --ok:#9ece6a; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f7f7f8; --panel:#fff; --line:#e4e5e8; --text:#1d2026; --muted:#6b7280; --accent:#3b63c9; --warn:#a96d00; --ok:#2f7d32; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; background:var(--bg); padding:18px 20px 10px; border-bottom:1px solid var(--line); }
+  .row { display:flex; gap:10px; align-items:center; max-width:880px; margin:0 auto; }
+  h1 { font-size:15px; margin:0; letter-spacing:.3px; }
+  #status { margin-left:auto; color:var(--muted); font-size:12px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--muted); margin-right:6px; vertical-align:1px; }
+  .dot.on { background:var(--ok); }
+  #q { width:100%; padding:12px 14px; font-size:16px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); outline:none; }
+  #q:focus { border-color:var(--accent); }
+  #parsed { color:var(--muted); font-size:12px; min-height:16px; margin-top:6px; }
+  main { max-width:880px; margin:0 auto; padding:12px 20px 40px; }
+  .item { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; cursor:pointer; }
+  .item:hover, .item.sel { border-color:var(--accent); }
+  .meta { display:flex; gap:10px; color:var(--muted); font-size:12px; margin-bottom:4px; }
+  .meta .tag { color:var(--accent); }
+  .meta .masked { color:var(--warn); }
+  .actions { margin-left:auto; display:flex; gap:8px; }
+  .actions button { background:none; border:0; color:var(--muted); cursor:pointer; font-size:12px; }
+  .actions button:hover { color:var(--text); }
+  pre { margin:0; white-space:pre-wrap; word-break:break-word; font:13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height:9em; overflow:hidden; }
+  img.thumb { max-height:140px; max-width:100%; border-radius:6px; display:block; margin-bottom:4px; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--accent); color:#fff; padding:6px 14px; border-radius:20px; opacity:0; transition:.2s; }
+  .empty { color:var(--muted); text-align:center; padding:40px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>clipmind</h1><span id="status"></span></div>
+  <div class="row" style="flex-direction:column; align-items:stretch; margin-top:10px">
+    <input id="q" placeholder='Try: "docker command last tuesday" or "screenshot invoice"' autofocus autocomplete="off">
+    <div id="parsed"></div>
+  </div>
+</header>
+<main id="list"></main>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+let results = [], sel = 0, timer;
+const H = { "x-clipmind": "1" };
+
+function ago(ts) {
+  const s = Date.now()/1000 - ts;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s/60) + "m ago";
+  if (s < 86400) return Math.floor(s/3600) + "h ago";
+  return new Date(ts*1000).toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"});
+}
+function esc(t) { return t.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function toast(t) { const el=$("#toast"); el.textContent=t; el.style.opacity=1; setTimeout(()=>el.style.opacity=0, 1200); }
+
+function render() {
+  const list = $("#list");
+  if (!results.length) { list.innerHTML = '<div class="empty">Nothing found. Copy something and it will show up here.</div>'; return; }
+  list.innerHTML = results.map((r, i) => `
+    <div class="item ${i===sel?"sel":""}" data-i="${i}">
+      <div class="meta">
+        <span>${ago(r.created_at)}</span><span>${esc(r.source||"")}</span>
+        ${r.kind==="image"?'<span class="tag">image</span>':""}
+        ${r.masked?'<span class="masked">secret masked</span>':""}
+        ${r.pinned?'<span class="tag">pinned</span>':""}
+        ${r.via?`<span class="tag">${r.via.join(" + ")}</span>`:""}
+        <span class="actions">
+          <button data-act="pin">${r.pinned?"unpin":"pin"}</button>
+          <button data-act="del">delete</button>
+        </span>
+      </div>
+      ${r.has_image?`<img class="thumb" src="/api/items/${r.id}/image" loading="lazy">`:""}
+      ${r.content?`<pre>${esc(r.content.slice(0, 1200))}</pre>`:""}
+    </div>`).join("");
+}
+
+async function run() {
+  const q = $("#q").value;
+  const res = await fetch("/api/search?k=40&q=" + encodeURIComponent(q)).then(r => r.json());
+  results = res.results; sel = 0;
+  const p = res.parsed;
+  $("#parsed").textContent = p ? [p.text && `“${p.text}”`, ...p.notes].filter(Boolean).join(" · ") + (res.took_ms!=null?`  ·  ${res.took_ms} ms`:"") : "";
+  render();
+}
+
+async function copy(i) {
+  const r = results[i]; if (!r) return;
+  const resp = await fetch(`/api/items/${r.id}/copy`, {method:"POST", headers:H});
+  toast(resp.ok ? "Copied" : "Can't copy masked secret");
+}
+
+$("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 120); });
+$("#q").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { sel = Math.min(sel+1, results.length-1); render(); e.preventDefault(); }
+  if (e.key === "ArrowUp") { sel = Math.max(sel-1, 0); render(); e.preventDefault(); }
+  if (e.key === "Enter") copy(sel);
+});
+$("#list").addEventListener("click", async e => {
+  const el = e.target.closest(".item"); if (!el) return;
+  const i = +el.dataset.i, r = results[i], act = e.target.dataset.act;
+  if (act === "pin") { await fetch(`/api/items/${r.id}/pin?pinned=${!r.pinned}`, {method:"POST", headers:H}); return run(); }
+  if (act === "del") { await fetch(`/api/items/${r.id}`, {method:"DELETE", headers:H}); return run(); }
+  copy(i);
+});
+
+async function status() {
+  try {
+    const m = await fetch("/api/metrics").then(r => r.json());
+    $("#status").innerHTML = `<span class="dot ${m.relay_connected?"on":""}"></span>${m.paired ? (m.relay_connected ? "synced" : "offline") : "not paired"} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
+  } catch { $("#status").textContent = "agent not running"; }
+}
+run(); status(); setInterval(status, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{"q":"docker command last tuesday","expect":["docker_compose"],"note":"temporal + keyword"}
+{"q":"docker logs","expect":["docker_logs"]}
+{"q":"restart the payments deployment","expect":["kubectl_restart"]}
+{"q":"pods crashing","expect":["kubectl_pods"],"note":"CrashLoop partial word"}
+{"q":"undo last commit","expect":["git_undo"],"note":"paraphrase; needs real semantics"}
+{"q":"interactive rebase","expect":["git_rebase"],"note":"paraphrase of -i"}
+{"q":"ssh into ec2","expect":["ssh_box"]}
+{"q":"copy error log from server","expect":["scp_logs"]}
+{"q":"revenue per customer query","expect":["sql_orders"]}
+{"q":"kill process on port 8765","expect":["lsof_port"]}
+{"q":"convert video to gif","expect":["ffmpeg_gif"]}
+{"q":"email validation regex","expect":["regex_email"]}
+{"q":"cron job every 15 minutes","expect":["cron"]}
+{"q":"langgraph conditional edges","expect":["langgraph_snippet"]}
+{"q":"weaviate hybrid search","expect":["weaviate_query"]}
+{"q":"my home address","expect":["addr_home"],"note":"no shared keywords; needs real semantics"}
+{"q":"plumber number","expect":["phone_plumber"]}
+{"q":"flight to delhi","expect":["flight_pnr","boarding_img"]}
+{"q":"google meet link today","expect":["meeting_link"]}
+{"q":"jira ticket yesterday","expect":["jira_ticket"]}
+{"q":"RAG survey paper","expect":["arxiv"]}
+{"q":"MX Master mouse","expect":["amazon_mouse"]}
+{"q":"message to gaurav about report","expect":["email_draft"]}
+{"q":"database is locked error","expect":["error_trace"]}
+{"q":"npm dependency error","expect":["npm_error"]}
+{"q":"time in london","expect":["tz_convert"]}
+{"q":"interceptor specs","expect":["bike_specs"]}
+{"q":"top cpu processes windows","expect":["powershell"]}
+{"q":"screenshot with the invoice number","expect":["invoice_img"],"note":"image + OCR"}
+{"q":"rust build error screenshot","expect":["error_img"]}
+{"q":"boarding pass seat","expect":["boarding_img"]}
+{"q":"disable sony tv app","expect":["adb_disable"]}
+{"q":"tailscale ip of macbook","expect":["tailscale_ip"]}
+{"q":"coffee recipe","expect":["recipe"]}
+{"q":"create python virtual environment","expect":["venv"]}

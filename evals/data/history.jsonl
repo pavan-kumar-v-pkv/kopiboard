@@ -1,0 +1,50 @@
+{"key":"docker_compose","days_ago":4,"hour":15,"text":"docker compose -f docker-compose.prod.yml up -d --build api worker"}
+{"key":"docker_prune","days_ago":1,"hour":11,"text":"docker system prune -af --volumes"}
+{"key":"docker_logs","days_ago":0,"hour":10,"text":"docker logs -f --tail 200 clipmind-relay"}
+{"key":"kubectl_restart","days_ago":2,"hour":17,"text":"kubectl rollout restart deployment/payments-api -n prod"}
+{"key":"kubectl_pods","days_ago":6,"hour":9,"text":"kubectl get pods -n prod -o wide | grep CrashLoop"}
+{"key":"git_rebase","days_ago":3,"hour":14,"text":"git rebase -i HEAD~5"}
+{"key":"git_undo","days_ago":5,"hour":18,"text":"git reset --soft HEAD~1"}
+{"key":"ssh_box","days_ago":4,"hour":12,"text":"ssh -i ~/.ssh/aws-dev.pem ubuntu@ec2-13-232-41-77.ap-south-1.compute.amazonaws.com"}
+{"key":"scp_logs","days_ago":2,"hour":19,"text":"scp ubuntu@10.0.3.14:/var/log/app/error.log ./error.log"}
+{"key":"sql_orders","days_ago":3,"hour":16,"text":"SELECT customer_id, SUM(amount) AS revenue FROM orders WHERE created_at >= '2026-10-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 20;"}
+{"key":"sql_index","days_ago":7,"hour":11,"text":"CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);"}
+{"key":"pip_install","days_ago":1,"hour":9,"text":"pip install --break-system-packages -e '.[dev]'"}
+{"key":"venv","days_ago":6,"hour":20,"text":"python3 -m venv .venv && source .venv/bin/activate"}
+{"key":"curl_health","days_ago":0,"hour":12,"text":"curl -s https://relay.clipmind.dev/health | jq ."}
+{"key":"curl_post","days_ago":5,"hour":15,"text":"curl -X POST localhost:8000/api/v1/agents/run -H 'Content-Type: application/json' -d '{\"query\": \"summarise KRIs\"}'"}
+{"key":"lsof_port","days_ago":2,"hour":10,"text":"lsof -i :8765 | awk 'NR>1 {print $2}' | xargs kill -9"}
+{"key":"ffmpeg_gif","days_ago":3,"hour":21,"text":"ffmpeg -i demo.mov -vf 'fps=12,scale=900:-1' -loop 0 demo.gif"}
+{"key":"regex_email","days_ago":6,"hour":13,"text":"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"}
+{"key":"cron","days_ago":5,"hour":10,"text":"*/15 * * * * /usr/bin/python3 /opt/jobs/sync_kri.py >> /var/log/kri.log 2>&1"}
+{"key":"langgraph_snippet","days_ago":1,"hour":16,"text":"graph.add_conditional_edges('router', route_by_intent, {'rag': 'retrieve', 'sql': 'text_to_sql', 'end': END})"}
+{"key":"weaviate_query","days_ago":4,"hour":11,"text":"collection.query.hybrid(query=q, alpha=0.6, limit=8, return_metadata=MetadataQuery(score=True))"}
+{"key":"fastapi_route","days_ago":7,"hour":15,"text":"@app.post('/v1/reports/{report_id}/regenerate', status_code=202)"}
+{"key":"addr_home","days_ago":6,"hour":19,"text":"Flat 304, Prestige Lakeside, Whitefield, Bengaluru 560066"}
+{"key":"phone_plumber","days_ago":2,"hour":8,"text":"Ramesh plumber +91 98450 12345"}
+{"key":"flight_pnr","days_ago":3,"hour":22,"text":"PNR: K7XQ2M  BLR→DEL  6E-2134  Fri 28 Nov 06:10"}
+{"key":"meeting_link","days_ago":0,"hour":9,"text":"https://meet.google.com/xvq-kdrt-pzn"}
+{"key":"jira_ticket","days_ago":1,"hour":14,"text":"https://metricstream.atlassian.net/browse/SGL-1482"}
+{"key":"pr_link","days_ago":2,"hour":15,"text":"https://github.com/pavan-kumar-v-pkv/trading-bot/pull/37"}
+{"key":"arxiv","days_ago":5,"hour":23,"text":"https://arxiv.org/abs/2312.10997 Retrieval-Augmented Generation for Large Language Models: A Survey"}
+{"key":"yt_video","days_ago":4,"hour":22,"text":"https://www.youtube.com/watch?v=zjkBMFhNj_g intro to large language models"}
+{"key":"amazon_mouse","days_ago":6,"hour":21,"text":"https://www.amazon.in/Logitech-MX-Master-3S-Wireless/dp/B0B11LJ69K"}
+{"key":"email_draft","days_ago":1,"hour":18,"text":"Hi Gaurav, the KRI breach report is regenerated with the new thresholds. Can you review before Monday's call?"}
+{"key":"standup_note","days_ago":0,"hour":11,"text":"Standup: finished relay buffering, blocked on Android clipboard background limits, next is OCR eval"}
+{"key":"recipe","days_ago":5,"hour":20,"text":"Filter coffee: 2 tbsp powder, 150ml water, steep 15 min, add 100ml hot milk and sugar"}
+{"key":"quote","days_ago":7,"hour":8,"text":"Make it work, make it right, make it fast. — Kent Beck"}
+{"key":"error_trace","days_ago":2,"hour":16,"text":"sqlite3.OperationalError: database is locked\n  File \"store.py\", line 88, in add"}
+{"key":"npm_error","days_ago":4,"hour":17,"text":"npm ERR! code ERESOLVE unable to resolve dependency tree peer react@\"^18\""}
+{"key":"tz_convert","days_ago":3,"hour":10,"text":"9:30 PM IST = 4:00 PM London = 11:00 AM New York"}
+{"key":"upi","days_ago":1,"hour":13,"text":"pkv@okhdfcbank"}
+{"key":"bike_specs","days_ago":6,"hour":22,"text":"Interceptor 650: 648cc parallel twin, 47 PS, 52 Nm, 202 kg wet"}
+{"key":"jq_filter","days_ago":5,"hour":12,"text":"jq '.results[] | select(.score > 0.7) | {id, preview}' out.json"}
+{"key":"brew","days_ago":7,"hour":19,"text":"brew install --cask tailscale rectangle raycast"}
+{"key":"adb_disable","days_ago":4,"hour":20,"text":"adb shell pm disable-user --user 0 com.sony.dtv.promos"}
+{"key":"powershell","days_ago":3,"hour":12,"text":"Get-Process | Sort-Object CPU -Descending | Select-Object -First 10"}
+{"key":"tailscale_ip","days_ago":2,"hour":21,"text":"100.101.42.7 macbook-air"}
+{"key":"invoice_img","days_ago":1,"hour":15,"kind":"image","text":"TAX INVOICE  Invoice No: INV-2026-4471  Date: 20/11/2026  Total: ₹12,400.00  GSTIN 29ABCDE1234F1Z5"}
+{"key":"error_img","days_ago":0,"hour":13,"kind":"image","text":"Build failed  error[E0308]: mismatched types  expected `&str`, found `String`  src/main.rs:42"}
+{"key":"whiteboard_img","days_ago":5,"hour":16,"kind":"image","text":"relay  device A  device B  ciphertext only  backlog 24h  seq numbers"}
+{"key":"boarding_img","days_ago":3,"hour":7,"kind":"image","text":"BOARDING PASS  IndiGo  6E 2134  BLR to DEL  Seat 14C  Gate 22"}
+{"key":"wifi_img","days_ago":6,"hour":18,"kind":"image","text":"Wi-Fi password card  Network: PKV_5G"}
