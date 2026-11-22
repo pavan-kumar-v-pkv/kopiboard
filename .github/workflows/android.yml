@@ -5,6 +5,8 @@ on:
   pull_request:
     paths: ["android/**"]
   workflow_dispatch:
+permissions:
+  contents: write   # publish the APK as a GitHub Release
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,8 +14,8 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests (crypto + secret guard vs Python vectors)
@@ -24,6 +26,17 @@ jobs:
         with:
           name: clipmind-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to the android-latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk clipmind-android.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest \
+            --prerelease --title "Android app (latest build)" \
+            --notes "Debug-signed APK built from main by CI. Install on Android 10+: open this page on your phone, download clipmind-android.apk, allow installs from your browser."
+          gh release upload android-latest clipmind-android.apk --clobber
+          gh release edit android-latest --notes "Debug-signed APK built from main by CI (commit ${GITHUB_SHA::7}). Install on Android 10+: open this page on your phone, download clipmind-android.apk, allow installs from your browser."
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
