@@ -41,7 +41,8 @@ def _print_pairing(code: str):
 
 
 @app.command()
-def init(relay: str = typer.Option(..., help="Relay URL, e.g. ws://192.168.1.10:8787 or wss://relay.example.com"),
+def init(relay: str = typer.Option(None, help="Relay URL for syncing when devices aren't on the same network, "
+                                              "e.g. wss://relay.example.com. Omit for nearby-only."),
          force: bool = typer.Option(False, help="Replace an existing pairing")):
     """Create a new device group on this machine."""
     s = load_settings()
@@ -49,9 +50,11 @@ def init(relay: str = typer.Option(..., help="Relay URL, e.g. ws://192.168.1.10:
         typer.echo("Already paired. Use `clipmind pair-code` to show the code, or --force to start over.")
         raise typer.Exit(1)
     key = new_group_key()
-    s.relay_url, s.group_key_b64 = relay, base64.b64encode(key).decode()
+    s.relay_url, s.group_key_b64 = relay or None, base64.b64encode(key).decode()
     save_settings(s)
-    _print_pairing(PairingInfo(relay, key).encode())
+    if not relay:
+        typer.echo("No relay: devices sync directly when they're on the same network (universal clipboard).")
+    _print_pairing(PairingInfo(relay or "", key).encode())
 
 
 @app.command()
@@ -59,9 +62,10 @@ def join(code: str):
     """Join an existing group using a pairing code from another device."""
     info = PairingInfo.decode(code)
     s = load_settings()
-    s.relay_url, s.group_key_b64 = info.relay_url, base64.b64encode(info.key).decode()
+    s.relay_url, s.group_key_b64 = info.relay_url or None, base64.b64encode(info.key).decode()
     save_settings(s)
-    typer.echo(f"Joined. Relay: {info.relay_url}. Start syncing with `clipmind run`.")
+    where = f"relay {info.relay_url} + nearby devices" if info.relay_url else "nearby devices only"
+    typer.echo(f"Joined ({where}). Start syncing with `clipmind run`.")
 
 
 @app.command("pair-code")
@@ -71,7 +75,7 @@ def pair_code():
     if not s.paired:
         typer.echo("Not paired yet. Run `clipmind init --relay ...` first.")
         raise typer.Exit(1)
-    _print_pairing(PairingInfo(s.relay_url, base64.b64decode(s.group_key_b64)).encode())
+    _print_pairing(PairingInfo(s.relay_url or "", base64.b64decode(s.group_key_b64)).encode())
 
 
 @app.command()
@@ -114,17 +118,21 @@ def run(ui: bool = typer.Option(True, help="Serve the local search UI"),
 
     async def main():
         tasks = []
-        client = None
-        if sync and s.paired:
+        client = lan = None
+        if sync and s.use_relay:
             from .sync import SyncClient
             client = SyncClient(engine)
             tasks.append(asyncio.create_task(client.run()))
-        elif sync:
+        if sync and s.paired and s.lan_enabled:
+            from .lan import LanNode
+            lan = LanNode(engine, port=s.lan_port, static_peers=s.static_peers, discovery=s.lan_discovery)
+            tasks.append(asyncio.create_task(lan.run()))
+        if sync and not s.paired:
             log.info("not paired: running local-only (history + search). Pair with `clipmind init`.")
         if ui:
             import uvicorn
             from .web import create_app
-            server = uvicorn.Server(uvicorn.Config(create_app(engine, client), host="127.0.0.1",
+            server = uvicorn.Server(uvicorn.Config(create_app(engine, client, lan), host="127.0.0.1",
                                                    port=s.ui_port, log_level="warning"))
             log.info("search UI: http://127.0.0.1:%d", s.ui_port)
             tasks.append(asyncio.create_task(server.serve()))
@@ -139,6 +147,43 @@ def run(ui: bool = typer.Option(True, help="Serve the local search UI"),
     finally:
         watcher.stop()
         engine.close()
+
+
+@app.command("add-peer")
+def add_peer(address: str = typer.Argument(..., help="host:port of another device, e.g. 100.101.42.7:8766")):
+    """Add a device to dial directly when mDNS discovery is blocked (corporate Wi-Fi, Tailscale)."""
+    if ":" not in address:
+        address += ":8766"
+    s = load_settings()
+    if address not in s.static_peers:
+        s.static_peers.append(address)
+        save_settings(s)
+    typer.echo(f"peers: {', '.join(s.static_peers)}")
+
+
+@app.command("remove-peer")
+def remove_peer(address: str):
+    """Stop dialing a static peer."""
+    s = load_settings()
+    s.static_peers = [p for p in s.static_peers if p != address and p != f"{address}:8766"]
+    save_settings(s)
+    typer.echo(f"peers: {', '.join(s.static_peers) or '(none)'}")
+
+
+@app.command()
+def mode(which: str = typer.Argument(..., help="everywhere | nearby | off-lan")):
+    """everywhere: nearby + relay (default). nearby: same-network only, relay unused. off-lan: relay only."""
+    s = load_settings()
+    if which == "everywhere":
+        s.nearby_only, s.lan_enabled = False, True
+    elif which == "nearby":
+        s.nearby_only, s.lan_enabled = True, True
+    elif which == "off-lan":
+        s.nearby_only, s.lan_enabled = False, False
+    else:
+        raise typer.BadParameter("use everywhere, nearby or off-lan")
+    save_settings(s)
+    typer.echo(f"mode: {which} (relay {'on' if s.use_relay else 'off'}, nearby {'on' if s.lan_enabled else 'off'})")
 
 
 @app.command()

@@ -18,6 +18,7 @@ dependencies = [
   "numpy>=1.26",
   "pillow>=10",
   "pyperclip>=1.8",
+  "zeroconf>=0.130",
 ]
 
 [project.optional-dependencies]

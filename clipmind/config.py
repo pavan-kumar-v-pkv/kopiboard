@@ -42,10 +42,21 @@ class Settings:
     store_secrets: bool = False  # if True, detected secrets are kept locally (masked), never synced
     history_limit: int = 50_000
     ui_port: int = 8765
+    # universal clipboard / nearby sync
+    lan_enabled: bool = True
+    lan_port: int = 8766
+    lan_discovery: bool = True          # mDNS/Bonjour
+    static_peers: list = field(default_factory=list)  # ["100.101.42.7:8766", ...]
+    nearby_only: bool = False           # don't use the relay even if configured
+    apply_window_seconds: int = 120     # remote clips older than this go to history only
 
     @property
     def paired(self) -> bool:
-        return bool(self.relay_url and self.group_key_b64)
+        return bool(self.group_key_b64)
+
+    @property
+    def use_relay(self) -> bool:
+        return bool(self.paired and self.relay_url and not self.nearby_only)
 
 
 def config_path() -> Path:

@@ -10,6 +10,7 @@ import io
 import logging
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +42,8 @@ class Metrics:
     blocked_secret: int = 0
     blocked_concealed: int = 0
     decrypt_failures: int = 0
+    duplicates: int = 0          # same clip arriving via both nearby and relay paths
+    stale_not_applied: int = 0   # remote clips older than the handoff window
     ocr_runs: int = 0
     ocr_ms_total: float = 0.0
     last_sync_latency_ms: float | None = None
@@ -57,9 +60,34 @@ class Engine:
         self._ocr = ocr
         self._ocr_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr")
         self.metrics = Metrics()
-        self.send: Callable[[dict], None] | None = None          # set by SyncClient
+        # transports: name -> fn(envelope) -> bool (relay and/or nearby LAN)
+        self.senders: dict[str, Callable[[dict], object]] = {}
+        self._seen: OrderedDict[str, None] = OrderedDict()
         self.apply_to_clipboard: Callable[[str, bytes | str], None] | None = None  # set by watcher
         self._lock = threading.Lock()
+
+    def add_sender(self, name: str, fn: Callable[[dict], object]) -> None:
+        self.senders[name] = fn
+
+    @property
+    def send(self):  # backwards-compatible single-sender setter
+        return self.senders.get("default")
+
+    @send.setter
+    def send(self, fn):
+        if fn is None:
+            self.senders.pop("default", None)
+        else:
+            self.senders["default"] = fn
+
+    def _mark_seen(self, msg_id: str) -> bool:
+        """True if this message id was already processed (arrived via another path)."""
+        if msg_id in self._seen:
+            return True
+        self._seen[msg_id] = None
+        if len(self._seen) > 5000:
+            self._seen.popitem(last=False)
+        return False
 
     @property
     def sealer(self) -> Sealer | None:
@@ -136,12 +164,35 @@ class Engine:
             self.store.update_content(item_id, text)
 
     def _send(self, payload: dict) -> bool:
-        if not (self.send and self.sealer):
+        sealer = self.sealer
+        if not (self.senders and sealer):
             return False
         payload = {**payload, "ts": time.time(), "device": self.settings.device_name,
                    "device_id": self.settings.device_id}
-        self.send({"t": "msg", "id": payload["id"], "data": self.sealer.seal(payload)})
-        self.metrics.sent += 1
+        envelope = {"t": "msg", "id": payload["id"], "data": sealer.seal(payload)}
+        self._mark_seen(payload["id"])
+        delivered = False
+        for name, fn in list(self.senders.items()):
+            try:
+                ok = fn(envelope)
+            except Exception as e:
+                log.warning("send via %s failed: %s", name, e)
+                continue
+            delivered = delivered or ok is not False  # relay queues (None); LAN reports peers
+        if delivered:
+            self.metrics.sent += 1
+        return delivered
+
+    def _should_apply(self, msg: dict) -> bool:
+        """Universal-clipboard handoff window: only fresh clips replace what's on your clipboard.
+        Older ones (e.g. relay backlog after the laptop wakes up) go to history only."""
+        window = self.settings.apply_window_seconds
+        ts = msg.get("ts")
+        if not window or not isinstance(ts, (int, float)):
+            return True
+        if time.time() - ts > window:
+            self.metrics.stale_not_applied += 1
+            return False
         return True
 
     # ----------------------------------------------------------------- remote
@@ -156,6 +207,9 @@ class Engine:
             return IngestResult(None, False, "decrypt failed")
         if msg.get("device_id") == self.settings.device_id or msg.get("type") != "clip":
             return IngestResult(None, False, "ignored")
+        if self._mark_seen(str(msg.get("id", ""))):
+            self.metrics.duplicates += 1
+            return IngestResult(self.store.get_by_uid(str(msg.get("id"))), False, "duplicate")
         self.metrics.received_remote += 1
         if isinstance(msg.get("ts"), (int, float)):
             self.metrics.last_sync_latency_ms = max(0.0, (time.time() - msg["ts"]) * 1000)
@@ -168,7 +222,7 @@ class Engine:
                 return IngestResult(None, False, "secret from peer dropped")
             item = self.store.add(uid=msg["id"], kind="text", content=text,
                                   chash=content_hash("text", text.encode()), source_device=source)
-            if self.apply_to_clipboard:
+            if self.apply_to_clipboard and self._should_apply(msg):
                 self.apply_to_clipboard("text", text)
             return IngestResult(item, False, "received")
 
@@ -177,7 +231,7 @@ class Engine:
             if not png or len(png) > self.settings.max_image_bytes or not _is_png(png):
                 return IngestResult(None, False, "bad image")
             item = self._store_image(msg["id"], png, content_hash("image", png), source)
-            if self.apply_to_clipboard:
+            if self.apply_to_clipboard and self._should_apply(msg):
                 self.apply_to_clipboard("image", png)
             return IngestResult(item, False, "received")
         return IngestResult(None, False, "unknown kind")

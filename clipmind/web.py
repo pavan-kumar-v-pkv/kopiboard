@@ -11,7 +11,7 @@ from .engine import Engine
 from .search import search
 
 
-def create_app(engine: Engine, sync=None) -> FastAPI:
+def create_app(engine: Engine, sync=None, lan=None) -> FastAPI:
     app = FastAPI(title="clipmind", docs_url=None, redoc_url=None)
     store = engine.store
     port = engine.settings.ui_port
@@ -85,6 +85,7 @@ def create_app(engine: Engine, sync=None) -> FastAPI:
         return {**store.stats(), **{k: v for k, v in m.__dict__.items()},
                 "avg_ocr_ms": round(m.ocr_ms_total / m.ocr_runs, 1) if m.ocr_runs else None,
                 "relay_connected": bool(sync and sync.connected), "paired": engine.settings.paired,
+                "nearby_devices": lan.peer_names if lan else [],
                 "device": engine.settings.device_name}
 
     return app

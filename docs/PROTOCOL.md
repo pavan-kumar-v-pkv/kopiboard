@@ -54,6 +54,28 @@ relay  → sender  {"t":"ack","id":"...","seq":42}
 The relay keeps the last 50 messages per room for 24 h. On connect it replays every
 buffered message with `seq > since`.
 
+## Nearby (LAN) transport
+
+Each agent listens on TCP 8766 and advertises `_clipmind._tcp.local.` over mDNS with TXT
+`g=<BLAKE2b(K, "clipmind-mdns")[:8] hex>` (group tag) and `d=<device_id>`. Peers with a
+matching tag connect; only the device with the smaller id dials, to avoid duplicate links.
+
+Handshake (`L = BLAKE2b(key=K, person="clipmind-lan")`, `MAC = BLAKE2b(key=L, ...)`):
+
+```
+server → client  {"t":"challenge","nonce":Ns,"device_id":S}
+client → server  {"t":"auth","nonce":Nc,"device_id":C,"mac":MAC("client|Ns|Nc|C")}
+server → client  {"t":"ok","device_id":S,"mac":MAC("server|Nc|Ns|S")}
+```
+
+Both sides verify with a constant-time compare and contribute a fresh nonce, so a recorded
+handshake can't be replayed. After that, the same sealed `{"t":"msg"}` envelopes flow as
+over the relay. Devices on both paths receive each clip twice, and the receiver drops the
+second copy by message id.
+
+**Handoff window:** a received clip is written to the clipboard only if its sender
+timestamp is under `apply_window_seconds` (120 s) old. Older clips are stored in history only.
+
 ## Receiver checks
 
 1. Decrypt with `K`; drop on MAC failure (wrong group or tampered).
@@ -77,4 +99,4 @@ of scope for v1.
 * **Key rotation and device removal.** Today you `unpair`, `init` a new group and re-join.
   v2 would add a signed device list and a re-key message.
 * **Per-device signing keys (Ed25519)**, so a compromised device can be identified and evicted.
-* **LAN direct path** (mDNS discovery + Noise handshake) so clips skip the relay at home.
+* **Noise/TLS on the LAN link** for forward secrecy (today clips are sealed with the long-term group key).

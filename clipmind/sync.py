@@ -44,7 +44,7 @@ class SyncClient:
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue(maxsize=500)
-        self.engine.send = self.send
+        self.engine.add_sender("relay", self.send)
         s = self.engine.settings
         token = relay_token(base64.b64decode(s.group_key_b64))
         url = s.relay_url.rstrip("/") + "/ws"

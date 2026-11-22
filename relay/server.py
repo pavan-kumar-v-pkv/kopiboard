@@ -27,6 +27,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 log = logging.getLogger("clipmind.relay")
@@ -54,7 +56,6 @@ class Room:
 
 rooms: dict[str, Room] = {}
 stats = {"connections": 0, "messages": 0, "bytes": 0, "rejected": 0, "started": time.time()}
-app = FastAPI(title="clipmind relay", docs_url=None, redoc_url=None)
 
 
 def room_id(token: str) -> str:
@@ -72,9 +73,14 @@ async def _janitor():
                 rooms.pop(rid, None)
 
 
-@app.on_event("startup")
-async def _start_janitor():
-    asyncio.create_task(_janitor())
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(_janitor())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="clipmind relay", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
 @app.get("/health")

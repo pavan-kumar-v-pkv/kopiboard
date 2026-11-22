@@ -111,7 +111,9 @@ $("#list").addEventListener("click", async e => {
 async function status() {
   try {
     const m = await fetch("/api/metrics").then(r => r.json());
-    $("#status").innerHTML = `<span class="dot ${m.relay_connected?"on":""}"></span>${m.paired ? (m.relay_connected ? "synced" : "offline") : "not paired"} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
+    const near = (m.nearby_devices||[]), online = m.relay_connected || near.length;
+    const where = near.length ? `nearby: ${near.join(", ")}` : (m.relay_connected ? "synced via relay" : "offline");
+    $("#status").innerHTML = `<span class="dot ${online?"on":""}"></span>${m.paired ? where : "not paired"} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
   } catch { $("#status").textContent = "agent not running"; }
 }
 run(); status(); setInterval(status, 5000);

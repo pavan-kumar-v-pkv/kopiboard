@@ -177,6 +177,10 @@ class Store:
         r = self._db.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
         return Item.from_row(r) if r else None
 
+    def get_by_uid(self, uid: str) -> Item | None:
+        r = self._db.execute("SELECT * FROM items WHERE uid=?", (uid,)).fetchone()
+        return Item.from_row(r) if r else None
+
     def has_hash(self, chash: str) -> bool:
         return self._db.execute("SELECT 1 FROM items WHERE content_hash=?", (chash,)).fetchone() is not None
 
