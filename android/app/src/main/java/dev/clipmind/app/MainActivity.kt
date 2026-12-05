@@ -115,7 +115,7 @@ private fun MainScreen(engine: Engine) {
             if (!paired) {
                 item {
                     PairCard { code ->
-                        engine.prefs.pair(code.relayUrl, code.key)
+                        engine.prefs.pair(code.relayUrl, code.key, code.hosts)
                         paired = true
                         SyncService.start(ctx)
                     }
@@ -156,9 +156,9 @@ private fun PairCard(onPaired: (PairingCode) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Pair with your computer", style = MaterialTheme.typography.titleLarge)
-            Text("On your Mac or PC, run:")
-            Text("clipmind pair-code", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
-            Text("Then scan the QR code it shows, or paste the code below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("On your Mac or PC, open the clipmind window (clipmind app) → Devices → Show QR code.")
+            Text("Then scan it here, or paste the code below. (Terminal: clipmind pair-code)",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = {
                 val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                 GmsBarcodeScanning.getClient(ctx, options).startScan()
@@ -210,6 +210,29 @@ private fun StatusCard(engine: Engine, s: SyncStatus) {
             Button(onClick = {
                 ctx.startActivity(Intent(ctx, SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }, modifier = Modifier.fillMaxWidth()) { Text("Send my clipboard to computer") }
+            if (s.running && s.nearby.isEmpty() && s.relay != "connected") {
+                var msg by remember { mutableStateOf<String?>(null) }
+                Text("Can't find it? Your computer's address may have changed. Open its clipmind window → Devices → Show QR code, and scan it again.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = {
+                    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                    GmsBarcodeScanning.getClient(ctx, options).startScan()
+                        .addOnSuccessListener { res ->
+                            msg = try {
+                                val code = PairingCode.decode(res.rawValue ?: "")
+                                if (engine.prefs.groupKey?.contentEquals(code.key) == true) {
+                                    engine.prefs.hintPeers = (code.hosts + engine.prefs.hintPeers).take(8).toSet()
+                                    "Updated the computer's address. Connecting…"
+                                } else {
+                                    engine.prefs.pair(code.relayUrl, code.key, code.hosts)
+                                    "Joined the new group. Connecting…"
+                                }.also { SyncService.restart(ctx) }
+                            } catch (e: IllegalArgumentException) { e.message }
+                        }
+                        .addOnFailureListener { msg = "Scanner unavailable: ${it.message}" }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR again") }
+                msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

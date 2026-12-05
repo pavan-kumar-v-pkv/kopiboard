@@ -103,6 +103,7 @@
       <h2>Your devices</h2>
       <ul class="devlist" id="devlist"></ul>
       <p id="devhint"></p>
+      <p id="myaddr"></p>
     </div>
     <div class="card">
       <h2>Add a device</h2>
@@ -229,6 +230,8 @@ async function loadDevices() {
   $("#paired").classList.toggle("hidden", !pairing.paired);
   $("#name0").value = $("#name1").value = pairing.device_name;
   $("#mode").value = pairing.mode;
+  const ips = (pairing.addresses||[]).map(a => a.split(":")[0]);
+  $("#myaddr").textContent = ips.length ? `This computer's address: ${ips.join(", ")}. If a device can't find it, type this address into that device's settings.` : "";
   $("#peers").innerHTML = pairing.static_peers.map(p => `<li>${esc(p)}<span style="margin-left:auto"></span><button class="btn ghost" data-peer="${esc(p)}">Remove</button></li>`).join("");
   fetch("/api/autostart").then(r => r.json()).then(a => $("#autostart").checked = a.enabled);
   renderDevList(); status();

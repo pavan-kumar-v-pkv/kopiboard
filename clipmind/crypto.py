@@ -19,7 +19,7 @@ import base64
 import hashlib
 import json
 import secrets as pysecrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import nacl.secret
 import nacl.utils
@@ -72,11 +72,15 @@ class Sealer:
 class PairingInfo:
     relay_url: str
     key: bytes
+    # "ip:port" hints for reaching the device that made the code directly, so a phone can connect
+    # right after scanning even where mDNS discovery is blocked. Optional; old clients ignore it.
+    hosts: list[str] = field(default_factory=list)
 
     def encode(self) -> str:
-        body = json.dumps({"v": PROTOCOL_VERSION, "r": self.relay_url,
-                           "k": base64.urlsafe_b64encode(self.key).decode()},
-                          separators=(",", ":")).encode()
+        fields = {"v": PROTOCOL_VERSION, "r": self.relay_url, "k": base64.urlsafe_b64encode(self.key).decode()}
+        if self.hosts:
+            fields["h"] = list(self.hosts)
+        body = json.dumps(fields, separators=(",", ":")).encode()
         return PAIRING_PREFIX + base64.urlsafe_b64encode(body).decode().rstrip("=")
 
     @classmethod
@@ -92,7 +96,8 @@ class PairingInfo:
         key = base64.urlsafe_b64decode(body["k"])
         if len(key) != 32:
             raise ValueError("bad key in pairing code")
-        return cls(relay_url=body["r"], key=key)
+        hosts = [h for h in body.get("h", []) if isinstance(h, str) and 0 < len(h) <= 64][:8]
+        return cls(relay_url=body["r"], key=key, hosts=hosts)
 
 
 def new_message_id() -> str:

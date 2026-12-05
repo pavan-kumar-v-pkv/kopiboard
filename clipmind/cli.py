@@ -29,6 +29,11 @@ def _store():
     return s, Store(data_dir() / "history.db", history_limit=s.history_limit)
 
 
+def _hosts(s) -> list[str]:
+    from .lan import lan_addresses
+    return lan_addresses(s.lan_port) if s.lan_enabled else []
+
+
 def _print_pairing(code: str):
     typer.echo("\nPairing code (treat it like a password; it contains the group key):\n")
     typer.secho(code, bold=True)
@@ -57,7 +62,7 @@ def init(relay: str = typer.Option(None, help="Relay URL for syncing when device
     reset_sync_cursor()
     if not relay:
         typer.echo("No relay: devices sync directly when they're on the same network (universal clipboard).")
-    _print_pairing(PairingInfo(relay or "", key).encode())
+    _print_pairing(PairingInfo(relay or "", key, hosts=_hosts(s)).encode())
 
 
 @app.command()
@@ -66,6 +71,7 @@ def join(code: str):
     info = PairingInfo.decode(code)
     s = load_settings()
     s.relay_url, s.group_key_b64 = info.relay_url or None, base64.b64encode(info.key).decode()
+    s.static_peers = list(dict.fromkeys(s.static_peers + info.hosts))
     save_settings(s)
     reset_sync_cursor()
     where = f"relay {info.relay_url} + nearby devices" if info.relay_url else "nearby devices only"
@@ -79,7 +85,7 @@ def pair_code():
     if not s.paired:
         typer.echo("Not paired yet. Run `clipmind init --relay ...` first.")
         raise typer.Exit(1)
-    _print_pairing(PairingInfo(s.relay_url or "", base64.b64decode(s.group_key_b64)).encode())
+    _print_pairing(PairingInfo(s.relay_url or "", base64.b64decode(s.group_key_b64), hosts=_hosts(s)).encode())
 
 
 @app.command()

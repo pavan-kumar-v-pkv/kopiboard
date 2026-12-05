@@ -62,12 +62,24 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("static_peers", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("static_peers", v).apply()
 
+    /** Addresses learned automatically (from the pairing QR or past successful connections). */
+    var hintPeers: Set<String>
+        get() = sp.getStringSet("hint_peers", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("hint_peers", v).apply()
+
+    fun rememberPeer(addr: String) {
+        val cur = hintPeers
+        if (addr in cur) return
+        hintPeers = (listOf(addr) + cur).take(8).toSet()
+    }
+
     var lastSeq: Long
         get() = sp.getLong("last_seq", 0)
         set(v) = sp.edit().putLong("last_seq", v).apply()
 
-    fun pair(relay: String, key: ByteArray) {
+    fun pair(relay: String, key: ByteArray, hosts: List<String> = emptyList()) {
         sp.edit()
+            .putStringSet("hint_peers", hosts.take(8).toSet())
             .putString("group_key", Base64.encodeToString(key, Base64.NO_WRAP))
             .putString("relay_url", relay)
             .putLong("last_seq", 0)
@@ -76,7 +88,7 @@ class Prefs(context: Context) {
     }
 
     fun unpair() {
-        sp.edit().remove("group_key").remove("relay_url").remove("last_seq").remove("recent").apply()
+        sp.edit().remove("group_key").remove("relay_url").remove("hint_peers").remove("last_seq").remove("recent").apply()
     }
 
     fun loadRecent(): List<Clip> = try {

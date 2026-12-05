@@ -1,25 +1,38 @@
 package dev.clipmind.core;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Decodes "clipmind1:<base64url(json)>" pairing codes produced by `clipmind init` / `pair-code`.
- * The JSON is tiny and fixed ({"v":1,"r":"<relay>","k":"<base64url key>"}), so it is parsed with
- * regexes here to keep this class dependency-free and JVM-testable.
+ * The JSON is tiny and fixed ({"v":1,"r":"<relay>","k":"<base64url key>","h":["ip:port",...]}),
+ * so it is parsed with regexes here to keep this class dependency-free and JVM-testable.
+ * "h" (optional) lists the computer's local addresses so the phone can dial it right after
+ * scanning, even where mDNS discovery doesn't work.
  */
 public final class PairingCode {
     public static final String PREFIX = "clipmind1:";
+    private static final Pattern HOSTS = Pattern.compile("\"h\"\\s*:\\s*\\[([^\\]]*)\\]");
+    private static final Pattern HOST = Pattern.compile("\"([0-9A-Za-z.:\\-]{1,64})\"");
     private static final Pattern FIELD = Pattern.compile("\"(v|r|k)\"\\s*:\\s*(\"((?:[^\"\\\\]|\\\\.)*)\"|\\d+)");
 
     public final String relayUrl; // "" when the group is nearby-only
     public final byte[] key;
+    public final List<String> hosts; // "ip:port", may be empty
 
     public PairingCode(String relayUrl, byte[] key) {
+        this(relayUrl, key, Collections.<String>emptyList());
+    }
+
+    public PairingCode(String relayUrl, byte[] key, List<String> hosts) {
         this.relayUrl = relayUrl == null ? "" : relayUrl;
         this.key = key;
+        this.hosts = Collections.unmodifiableList(new ArrayList<>(hosts));
     }
 
     public static PairingCode decode(String code) {
@@ -45,6 +58,12 @@ public final class PairingCode {
         if (k == null) throw new IllegalArgumentException("Pairing code has no key");
         byte[] key = Base64.getUrlDecoder().decode(k);
         if (key.length != Crypto.KEY_SIZE) throw new IllegalArgumentException("Pairing code key has wrong length");
-        return new PairingCode(r, key);
+        List<String> hosts = new ArrayList<>();
+        Matcher hm = HOSTS.matcher(json);
+        if (hm.find()) {
+            Matcher h = HOST.matcher(hm.group(1));
+            while (h.find() && hosts.size() < 8) hosts.add(h.group(1));
+        }
+        return new PairingCode(r, key, hosts);
     }
 }

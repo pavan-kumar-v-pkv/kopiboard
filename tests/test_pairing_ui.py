@@ -137,3 +137,31 @@ def test_agent_restarts_transports_when_pairing_changes(make_engine):
         await a.stop()
 
     asyncio.run(scenario())
+
+
+def test_pairing_code_carries_host_hints_and_join_uses_them(make_engine, monkeypatch):
+    import clipmind.web as web
+    monkeypatch.setattr(web, "lan_addresses", lambda port: [f"192.168.0.10:{port}"])
+    mac, pc = unpaired(make_engine, "mac"), unpaired(make_engine, "pc")
+    code = TestClient(create_app(mac)).post("/api/pairing/create", json={}, headers=H).json()["code"]
+    info = PairingInfo.decode(code)
+    assert info.hosts == ["192.168.0.10:8766"]
+    monkeypatch.setattr(web, "lan_addresses", lambda port: [f"192.168.0.22:{port}"])
+    TestClient(create_app(pc)).post("/api/pairing/join", json={"code": code}, headers=H)
+    assert pc.settings.static_peers == ["192.168.0.10:8766"]
+
+
+def test_old_codes_still_decode_and_hosts_are_sanitised():
+    key = bytes(range(32))
+    old = "clipmind1:eyJ2IjoxLCJyIjoiIiwiayI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHhBUkVoTVVGUllYR0JrYUd4d2RIaDg9In0"
+    assert PairingInfo.decode(old).hosts == [] and PairingInfo.decode(old).key == key
+    body = PairingInfo("", key).encode()[len("clipmind1:"):]
+    assert '"h"' not in base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode()
+    weird = PairingInfo("", key, hosts=["a" * 100, "10.0.0.2:8766"]).encode()
+    assert PairingInfo.decode(weird).hosts == ["10.0.0.2:8766"]
+
+
+def test_lan_addresses_prefers_home_wifi(monkeypatch):
+    import clipmind.lan as lan
+    monkeypatch.setattr(lan, "_local_ipv4s", lambda: ["100.101.42.7", "8.8.8.8", "192.168.0.10", "172.17.0.1", "10.0.0.5"])
+    assert lan.lan_addresses(8766) == ["192.168.0.10:8766", "10.0.0.5:8766", "172.17.0.1:8766", "100.101.42.7:8766"]

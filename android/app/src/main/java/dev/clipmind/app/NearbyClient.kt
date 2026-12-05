@@ -78,7 +78,8 @@ class NearbyClient(
     private val redial = object : Runnable {
         override fun run() {
             if (!running) return
-            val targets = engine.prefs.staticPeers.map { if (':' in it) it else "$it:8766" } + knownAddrs.keys
+            val targets = engine.prefs.staticPeers.map { if (':' in it) it else "$it:8766" } +
+                engine.prefs.hintPeers + knownAddrs.keys
             for (addr in targets.distinct()) {
                 val id = knownAddrs[addr]
                 if (!id.isNullOrEmpty() && peers.containsKey(id)) continue
@@ -224,6 +225,7 @@ class NearbyClient(
                         state = 2
                         dialing.remove(addr)
                         knownAddrs[addr] = serverId
+                        engine.prefs.rememberPeer(addr)  // next time: dial straight away, no discovery needed
                         peers.put(serverId, Peer(webSocket, m.optString("name", "computer")))?.ws?.close(1000, "replaced")
                         publish()
                         engine.flushPending()

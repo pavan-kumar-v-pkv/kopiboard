@@ -274,3 +274,21 @@ def _local_ipv4s() -> list[str]:
             return [s.getsockname()[0]]
     except OSError:
         return []
+
+
+def _is_private(ip: str) -> bool:
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    cgnat = ipaddress.ip_network("100.64.0.0/10")  # Tailscale
+    return a.version == 4 and (a.is_private or a in cgnat) and not a.is_loopback and not a.is_link_local
+
+
+def lan_addresses(port: int, limit: int = 4) -> list[str]:
+    """This machine's reachable local addresses as "ip:port", best first (home Wi-Fi before VPNs)."""
+    ips = [ip for ip in dict.fromkeys(_local_ipv4s()) if _is_private(ip)]
+    rank = lambda ip: (0 if ip.startswith("192.168.") else 1 if ip.startswith("10.") else
+                       2 if ip.startswith("172.") else 3)
+    return [f"{ip}:{port}" for ip in sorted(ips, key=rank)[:limit]]

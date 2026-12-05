@@ -20,13 +20,19 @@ The relay sees `token` at auth time, but can't go backwards from it to `K`
 
 ## Pairing
 
-`clipmind init --relay <url>` generates `K` and prints a pairing code:
+Creating a group (Devices tab, or `clipmind init`) generates `K` and shows a pairing code:
 
 ```
-clipmind1:<base64url({"v":1,"r":"<relay url>","k":"<base64url K>"})>
+clipmind1:<base64url({"v":1,"r":"<relay url>","k":"<base64url K>","h":["192.168.0.10:8766", ...]})>
 ```
 
-It is shown as text and (optionally) a QR code. You move it to the other device yourself
+`h` is optional: up to 8 local `ip:port` addresses of the device that made the code, private
+ranges only, home-LAN addresses first. Joiners dial them right away, so pairing connects even where
+mDNS is blocked; the phone also remembers every address that completed a handshake. They are only
+hints: a stale or wrong address just fails the mutual-auth handshake. Decoders that predate `h`
+ignore it, so the version stays 1.
+
+It is shown as text and a QR code. You move it to the other device yourself
 (scan, AirDrop, or paste), so `K` never touches the relay. **The code is as sensitive as a password.**
 
 ## Message format

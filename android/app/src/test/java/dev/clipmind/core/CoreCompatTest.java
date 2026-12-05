@@ -80,6 +80,10 @@ public class CoreCompatTest {
         PairingCode nearby = PairingCode.decode("  " + v.getProperty("pairing.nearby") + "\n");
         assertEquals("", nearby.relayUrl);
         assertArrayEquals(key, nearby.key);
+        assertTrue(nearby.hosts.isEmpty());
+        PairingCode withHosts = PairingCode.decode(v.getProperty("pairing.hosts"));
+        assertArrayEquals(key, withHosts.key);
+        assertEquals(java.util.Arrays.asList("192.168.0.10:8766", "100.101.42.7:8766"), withHosts.hosts);
         try {
             PairingCode.decode("hello");
             fail("garbage accepted");

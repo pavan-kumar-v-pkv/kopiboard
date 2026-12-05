@@ -12,6 +12,7 @@ from . import autostart, qr
 from .config import MODES, apply_mode, current_mode, reset_sync_cursor, save_settings
 from .crypto import PairingInfo, new_group_key
 from .engine import Engine
+from .lan import lan_addresses
 from .search import search
 
 
@@ -110,14 +111,19 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
         value = " ".join((value or "").split())[:60]
         return value or None
 
+    def addresses():
+        return lan_addresses(settings.lan_port) if settings.lan_enabled else []
+
     def pairing_response():
-        code = PairingInfo(settings.relay_url or "", base64.b64decode(settings.group_key_b64)).encode()
+        code = PairingInfo(settings.relay_url or "", base64.b64decode(settings.group_key_b64),
+                           hosts=addresses()).encode()
         return {"code": code, "qr": qr.svg_for(code)}
 
     @app.get("/api/pairing")
     def pairing_state():
         return {"paired": settings.paired, "relay_url": settings.relay_url, "mode": current_mode(settings),
                 "device_name": settings.device_name, "static_peers": settings.static_peers,
+                "addresses": addresses(),
                 "qr_available": qr.svg_for("x") is not None}
 
     @app.post("/api/pairing/code")
@@ -151,6 +157,8 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
         name = clean_name(payload.get("device_name"))
         settings.relay_url = info.relay_url or None
         settings.group_key_b64 = base64.b64encode(info.key).decode()
+        mine = set(addresses())
+        settings.static_peers = list(dict.fromkeys(settings.static_peers + [h for h in info.hosts if h not in mine]))
         if name:
             settings.device_name = name
         reset_sync_cursor()

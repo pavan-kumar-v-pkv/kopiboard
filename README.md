@@ -4,7 +4,11 @@
 
 Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboard works but across platforms. A week later, search for *"that docker command I copied last Tuesday"* or *"the screenshot with the invoice number"* and get it back in milliseconds. API keys and passwords are caught before they're synced or indexed.
 
-> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested. The Android app hasn't been run on a real phone yet, so expect rough edges.
+![clipmind demo: natural-language search over clipboard history, OCR'd screenshot from the phone, a masked API key, and pairing a device by QR](docs/demo.gif)
+
+<sub>The local window with sample data: "last tuesday" becomes a date filter, a screenshot sent from the phone is found by its text, the API key was blocked from syncing, and devices pair by scanning a QR.</sub>
+
+> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested, including end to end between a MacBook Air (M1) and a Galaxy S24 Ultra.
 
 ---
 
@@ -52,6 +56,8 @@ flowchart LR
 * **OCR.** Runs in a background worker using the OS engine. A screenshot of a key gets its OCR text masked before indexing.
 
 ## Quick start
+
+> **New here? Follow the step-by-step [setup guide](docs/SETUP.md)**: install, pair your phone and computers from the window, daily use, and troubleshooting.
 
 Requires Python 3.10+.
 
@@ -131,13 +137,13 @@ Download `clipmind-android.apk` from the [android-latest release](../../releases
 | Computer → phone | Automatic. A foreground service keeps the connection open and puts each new clip on the phone's clipboard. |
 | Phone → computer | One tap: the **Send clip** Quick Settings tile, the notification's **Send clipboard** button, or **Share → Send to computer** from any app. Android 10+ doesn't let any app read the clipboard in the background, so this can't be fully automatic. |
 
-The phone finds your computer over Bonjour on the same Wi-Fi and dials it directly. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
+The phone dials your computer directly on the same Wi-Fi. It tries the address in the QR code first, then addresses that worked before, then Bonjour discovery, so pairing connects immediately even on routers that block discovery. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
 
-**Sync modes:** `clipmind mode everywhere` (nearby + relay, the default), `clipmind mode nearby` (same network only, like Apple's), or `clipmind mode off-lan` (relay only).
+**Sync modes:** `clipmind mode everywhere` (nearby + relay, the default), `clipmind mode nearby` (same network only, like Apple's), or `clipmind mode internet` (relay only), or the same choice in the Devices tab.
 
 Or open `http://127.0.0.1:8765`: type a query, use ↑/↓ to move, and press Enter to copy.
 
-To start the agent at login, add `clipmind run` as a macOS Login Item via a LaunchAgent, or put a Windows Task Scheduler task at logon.
+To start the agent at login, tick **Start clipmind when I log in** in the Devices tab, or run `clipmind autostart on`.
 
 ## Evaluation
 
