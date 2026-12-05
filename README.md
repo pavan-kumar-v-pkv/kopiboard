@@ -132,6 +132,10 @@ Download `clipmind-android.apk` from the [android-latest release](../../releases
 2. In the app, tap **Scan QR code**, or paste the code.
 3. Allow notifications, and set **Battery → Unrestricted** for clipmind (Samsung phones close background apps aggressively).
 
+<img src="docs/phone-demo.gif" width="300" align="right" alt="clipmind on a Galaxy S24 Ultra: a clip copied on the Mac arrives, is pasted into Notes, and the Send clip tile is added">
+
+Real screenshots from a Galaxy S24 Ultra paired with a MacBook Air.
+
 | Direction | How |
 |---|---|
 | Computer → phone | Automatic. A foreground service keeps the connection open and puts each new clip on the phone's clipboard. |
