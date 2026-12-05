@@ -81,3 +81,34 @@ def save_settings(s: Settings) -> None:
         os.chmod(path, 0o600)  # the group key lives here
     except OSError:
         pass
+
+
+def reset_sync_cursor() -> None:
+    """Forget the relay catch-up position. Must happen whenever the group changes: sequence numbers
+    are per room, so a stale cursor from the old group would hide every message in the new one."""
+    try:
+        (data_dir() / "last_seq").unlink()
+    except FileNotFoundError:
+        pass
+
+
+MODES = ("everywhere", "nearby", "internet")
+
+
+def current_mode(s: Settings) -> str:
+    if s.nearby_only:
+        return "nearby"
+    return "everywhere" if s.lan_enabled else "internet"
+
+
+def apply_mode(s: Settings, which: str) -> None:
+    """everywhere: same-network + relay. nearby: same-network only. internet: relay only."""
+    which = {"off-lan": "internet"}.get(which, which)  # old CLI spelling
+    if which == "everywhere":
+        s.nearby_only, s.lan_enabled = False, True
+    elif which == "nearby":
+        s.nearby_only, s.lan_enabled = True, True
+    elif which == "internet":
+        s.nearby_only, s.lan_enabled = False, False
+    else:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}")

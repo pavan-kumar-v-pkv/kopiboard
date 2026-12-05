@@ -57,16 +57,29 @@ Requires Python 3.10+.
 
 ```bash
 git clone https://github.com/pavan-kumar-v-pkv/clipmind && cd clipmind
-pip install -e ".[embed,qr]"          # + ".[mac]" on macOS, ".[windows]" on Windows
+pip install -e ".[embed]"          # + ".[mac]" on macOS, ".[windows]" on Windows
 ```
 
-**Simplest setup (universal clipboard on home Wi-Fi, no server):**
+**Simplest setup: the window (no commands after install)**
+
+```bash
+clipmind app        # opens http://127.0.0.1:8765 in your browser and starts the agent
+```
+
+1. On the first computer: **Devices → Create group**. A QR code and a copyable code appear.
+2. On the phone: clipmind app → Pair → scan the QR. On another computer: `clipmind app` → Devices → paste the code → **Join group**.
+3. Tick **Start clipmind when I log in** on each computer. From then on it runs by itself; open the window any time with `clipmind app` (or bookmark the URL).
+
+Pairing, renaming, switching between Wi-Fi-only and relay, adding a device by IP and leaving the group all take effect immediately, with no restart. `clipmind autostart on` does the login item from the terminal.
+
+<details><summary>Same thing from the terminal</summary>
 
 ```bash
 clipmind init                 # on the Mac: prints a pairing code
 clipmind join 'clipmind1:…'   # on the Windows PC
 clipmind run                  # on both; they find each other automatically
 ```
+</details>
 
 Allow incoming connections when macOS or Windows Firewall asks (port 8766). If your network blocks discovery (corporate Wi-Fi, guest networks, VPN), point the devices at each other: `clipmind add-peer 192.168.1.20:8766`. This also works over Tailscale.
 
@@ -109,7 +122,7 @@ clipmind history
 
 Download `clipmind-android.apk` from the [android-latest release](../../releases/tag/android-latest) on your phone, install it (allow installs from your browser), then:
 
-1. On your computer, run `clipmind pair-code` (`pip install -e ".[qr]"` makes it show a QR code).
+1. On your computer, open the window (`clipmind app`) → Devices → Show QR code (or run `clipmind pair-code`).
 2. In the app, tap **Scan QR code**, or paste the code.
 3. Allow notifications, and set **Battery → Unrestricted** for clipmind (Samsung phones close background apps aggressively).
 

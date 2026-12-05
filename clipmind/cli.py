@@ -1,7 +1,9 @@
 """clipmind command line.
 
-  clipmind init --relay ws://my-server:8787   create a device group, print the pairing code
-  clipmind join <code>                        add this device to the group
+  clipmind app                                open the window: pair devices, search, settings (start here)
+  clipmind autostart on                       launch at login so you never have to start it again
+  clipmind init --relay ws://my-server:8787   create a device group, print the pairing code (CLI way)
+  clipmind join <code>                        add this device to the group (CLI way)
   clipmind run                                watch clipboard + sync + local UI at 127.0.0.1:8765
   clipmind search "docker command last tuesday"
   clipmind history
@@ -15,7 +17,7 @@ from datetime import datetime
 
 import typer
 
-from .config import data_dir, load_settings, save_settings
+from .config import apply_mode, current_mode, data_dir, load_settings, reset_sync_cursor, save_settings
 from .crypto import PairingInfo, new_group_key
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Encrypted cross-device clipboard with memory.")
@@ -52,6 +54,7 @@ def init(relay: str = typer.Option(None, help="Relay URL for syncing when device
     key = new_group_key()
     s.relay_url, s.group_key_b64 = relay or None, base64.b64encode(key).decode()
     save_settings(s)
+    reset_sync_cursor()
     if not relay:
         typer.echo("No relay: devices sync directly when they're on the same network (universal clipboard).")
     _print_pairing(PairingInfo(relay or "", key).encode())
@@ -64,6 +67,7 @@ def join(code: str):
     s = load_settings()
     s.relay_url, s.group_key_b64 = info.relay_url or None, base64.b64encode(info.key).decode()
     save_settings(s)
+    reset_sync_cursor()
     where = f"relay {info.relay_url} + nearby devices" if info.relay_url else "nearby devices only"
     typer.echo(f"Joined ({where}). Start syncing with `clipmind run`.")
 
@@ -84,17 +88,15 @@ def unpair():
     s = load_settings()
     s.relay_url = s.group_key_b64 = None
     save_settings(s)
+    reset_sync_cursor()
     typer.echo("Unpaired. Re-run `clipmind init` on any device and re-join the others to rotate the key.")
 
 
-@app.command()
-def run(ui: bool = typer.Option(True, help="Serve the local search UI"),
-        sync: bool = typer.Option(True, help="Sync with paired devices"),
-        verbose: bool = typer.Option(False, "-v")):
-    """Watch the clipboard, sync with your devices, and serve the search UI."""
+def _run_agent(ui: bool, sync: bool, verbose: bool, open_browser: bool) -> None:
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
                         format="%(asctime)s %(name)s %(message)s", datefmt="%H:%M:%S")
     log = logging.getLogger("clipmind")
+    from .agent import Agent
     from .clipboard import ClipboardWatcher
     from .engine import Engine
     from .ocr import get_ocr
@@ -117,28 +119,29 @@ def run(ui: bool = typer.Option(True, help="Serve the local search UI"),
     log.info("watching clipboard (embedder: %s, history: %s)", store.embedder.name, data_dir())
 
     async def main():
-        tasks = []
-        client = lan = None
-        if sync and s.use_relay:
-            from .sync import SyncClient
-            client = SyncClient(engine)
-            tasks.append(asyncio.create_task(client.run()))
-        if sync and s.paired and s.lan_enabled:
-            from .lan import LanNode
-            lan = LanNode(engine, port=s.lan_port, static_peers=s.static_peers, discovery=s.lan_discovery)
-            tasks.append(asyncio.create_task(lan.run()))
+        agent = Agent(engine, sync=sync)
+        await agent.start()
         if sync and not s.paired:
-            log.info("not paired: running local-only (history + search). Pair with `clipmind init`.")
+            log.info("not paired yet: history + search only. Open the Devices tab (or run `clipmind init`) to pair.")
+        tasks = []
         if ui:
             import uvicorn
             from .web import create_app
-            server = uvicorn.Server(uvicorn.Config(create_app(engine, client, lan), host="127.0.0.1",
+            server = uvicorn.Server(uvicorn.Config(create_app(engine, agent=agent), host="127.0.0.1",
                                                    port=s.ui_port, log_level="warning"))
-            log.info("search UI: http://127.0.0.1:%d", s.ui_port)
+            url = f"http://127.0.0.1:{s.ui_port}"
+            log.info("window: %s", url)
+            if open_browser:
+                import threading
+                import webbrowser
+                threading.Timer(1.5, webbrowser.open, [url]).start()
             tasks.append(asyncio.create_task(server.serve()))
         if not tasks:
             tasks.append(asyncio.create_task(asyncio.Event().wait()))
-        await asyncio.gather(*tasks)
+        try:
+            await asyncio.gather(*tasks)
+        finally:
+            await agent.stop()
 
     try:
         asyncio.run(main())
@@ -147,6 +150,46 @@ def run(ui: bool = typer.Option(True, help="Serve the local search UI"),
     finally:
         watcher.stop()
         engine.close()
+
+
+@app.command()
+def run(ui: bool = typer.Option(True, help="Serve the local window"),
+        sync: bool = typer.Option(True, help="Sync with paired devices"),
+        verbose: bool = typer.Option(False, "-v")):
+    """Watch the clipboard, sync with your devices, and serve the window at 127.0.0.1:8765."""
+    _run_agent(ui, sync, verbose, open_browser=False)
+
+
+@app.command("app")
+def open_app(verbose: bool = typer.Option(False, "-v")):
+    """Open the clipmind window (starts the agent if it isn't running). The easy way to pair devices."""
+    import socket
+    import webbrowser
+    port = load_settings().ui_port
+    url = f"http://127.0.0.1:{port}"
+    with socket.socket() as probe:
+        probe.settimeout(0.3)
+        if probe.connect_ex(("127.0.0.1", port)) == 0:  # already running (e.g. started at login)
+            webbrowser.open(url)
+            typer.echo(f"clipmind is already running: {url}")
+            return
+    _run_agent(ui=True, sync=True, verbose=verbose, open_browser=True)
+
+
+@app.command()
+def autostart(action: str = typer.Argument("status", help="on | off | status")):
+    """Start clipmind automatically when you log in."""
+    from . import autostart as auto
+    if action == "on":
+        typer.echo(auto.enable())
+        typer.echo("clipmind will now start at login. Window: clipmind app")
+    elif action == "off":
+        auto.disable()
+        typer.echo("clipmind will no longer start at login.")
+    elif action == "status":
+        typer.echo("start at login: " + ("on" if auto.is_enabled() else "off"))
+    else:
+        raise typer.BadParameter("use on, off or status")
 
 
 @app.command("add-peer")
@@ -171,19 +214,15 @@ def remove_peer(address: str):
 
 
 @app.command()
-def mode(which: str = typer.Argument(..., help="everywhere | nearby | off-lan")):
-    """everywhere: nearby + relay (default). nearby: same-network only, relay unused. off-lan: relay only."""
+def mode(which: str = typer.Argument(..., help="everywhere | nearby | internet")):
+    """everywhere: nearby + relay (default). nearby: same-network only, relay unused. internet: relay only."""
     s = load_settings()
-    if which == "everywhere":
-        s.nearby_only, s.lan_enabled = False, True
-    elif which == "nearby":
-        s.nearby_only, s.lan_enabled = True, True
-    elif which == "off-lan":
-        s.nearby_only, s.lan_enabled = False, False
-    else:
-        raise typer.BadParameter("use everywhere, nearby or off-lan")
+    try:
+        apply_mode(s, which)
+    except ValueError as e:
+        raise typer.BadParameter(str(e))
     save_settings(s)
-    typer.echo(f"mode: {which} (relay {'on' if s.use_relay else 'off'}, nearby {'on' if s.lan_enabled else 'off'})")
+    typer.echo(f"mode: {current_mode(s)} (relay {'on' if s.use_relay else 'off'}, nearby {'on' if s.lan_enabled else 'off'})")
 
 
 @app.command()

@@ -31,17 +31,113 @@
   img.thumb { max-height:140px; max-width:100%; border-radius:6px; display:block; margin-bottom:4px; }
   #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--accent); color:#fff; padding:6px 14px; border-radius:20px; opacity:0; transition:.2s; }
   .empty { color:var(--muted); text-align:center; padding:40px; }
+  .tabs { display:flex; gap:4px; margin-left:18px; }
+  .tabs button { background:none; border:0; color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; font:inherit; }
+  .tabs button.on { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  .hidden { display:none !important; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
+  .card h2 { font-size:14px; margin:0 0 4px; }
+  .card p { color:var(--muted); margin:4px 0 12px; font-size:13px; }
+  .field { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; }
+  .field input, .field select, .field textarea { flex:1; min-width:180px; padding:9px 11px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  .field textarea { min-height:64px; font:12px ui-monospace, Menlo, Consolas, monospace; }
+  .btn { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; font:inherit; }
+  .btn.ghost { background:none; color:var(--text); border:1px solid var(--line); }
+  .btn.danger { background:none; color:#e06c75; border:1px solid var(--line); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:700px) { .two { grid-template-columns:1fr; } }
+  .qr { background:#fff; padding:10px; border-radius:10px; width:220px; height:220px; }
+  .qr svg { width:100%; height:100%; }
+  .code { font:11px ui-monospace, Menlo, Consolas, monospace; word-break:break-all; color:var(--muted); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; margin:8px 0; max-height:5.5em; overflow:auto; }
+  .devlist { list-style:none; padding:0; margin:6px 0; }
+  .devlist li { display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line); }
+  .devlist li:first-child { border-top:0; }
+  .err { color:#e06c75; font-size:13px; min-height:1em; }
+  .toggle { display:flex; align-items:center; gap:10px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="row"><h1>clipmind</h1><span id="status"></span></div>
-  <div class="row" style="flex-direction:column; align-items:stretch; margin-top:10px">
+  <div class="row"><h1>clipmind</h1>
+    <nav class="tabs"><button data-tab="clips" class="on">Clipboard</button><button data-tab="devices">Devices</button></nav>
+    <span id="status"></span></div>
+  <div class="row" id="searchbar" style="flex-direction:column; align-items:stretch; margin-top:10px">
     <input id="q" placeholder='Try: "docker command last tuesday" or "screenshot invoice"' autofocus autocomplete="off">
     <div id="parsed"></div>
   </div>
 </header>
 <main id="list"></main>
+<main id="devices" class="hidden">
+  <!-- not paired -->
+  <section id="unpaired" class="hidden">
+    <div class="card">
+      <h2>Connect your devices</h2>
+      <p>Do this once. Create a group on one device, then join it from every other device by scanning the QR or pasting the code.</p>
+      <div class="field"><input id="name0" placeholder="This device's name"></div>
+    </div>
+    <div class="two">
+      <div class="card">
+        <h2>First device</h2>
+        <p>Start a new group here. You'll get a QR code to scan from your phone or other computers.</p>
+        <details><summary>Sync over the internet too (optional relay)</summary>
+          <div class="field"><input id="relay" placeholder="wss://your-relay.example.com"></div>
+          <p>Leave empty to sync only when devices are on the same Wi-Fi.</p>
+        </details>
+        <div class="field"><button class="btn" id="create">Create group</button></div>
+      </div>
+      <div class="card">
+        <h2>Already have a group?</h2>
+        <p>On a device that's already set up, open Devices → "Add a device" and copy the code.</p>
+        <div class="field"><textarea id="joincode" placeholder="clipmind1:…"></textarea></div>
+        <div class="field"><button class="btn" id="join">Join group</button></div>
+      </div>
+    </div>
+    <div class="err" id="err0"></div>
+  </section>
+
+  <!-- paired -->
+  <section id="paired" class="hidden">
+    <div class="card">
+      <h2>Your devices</h2>
+      <ul class="devlist" id="devlist"></ul>
+      <p id="devhint"></p>
+    </div>
+    <div class="card">
+      <h2>Add a device</h2>
+      <p>Phone: open clipmind → Pair → Scan QR. Computer: open its clipmind window → Devices → paste this code into "Join group".</p>
+      <div class="field"><button class="btn" id="showcode">Show QR code</button></div>
+      <div id="codebox" class="hidden">
+        <div class="qr" id="qr"></div>
+        <div class="code" id="codetext"></div>
+        <div class="field"><button class="btn ghost" id="copycode">Copy code</button><button class="btn ghost" id="hidecode">Hide</button></div>
+        <p>This code contains your group's encryption key. Share it only with your own devices.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="field"><input id="name1" placeholder="This device's name"><button class="btn ghost" id="rename">Rename</button></div>
+      <div class="field"><select id="mode">
+        <option value="everywhere">Sync everywhere (same Wi-Fi + relay)</option>
+        <option value="nearby">Only when on the same Wi-Fi</option>
+        <option value="internet">Only through the relay</option>
+      </select></div>
+      <label class="toggle"><input type="checkbox" id="autostart"> Start clipmind when I log in</label>
+      <details style="margin-top:12px"><summary>Devices don't find each other? Add one by IP</summary>
+        <p>Some networks block discovery (office Wi-Fi, VPNs). Type the other device's IP; with Tailscale use its 100.x address.</p>
+        <div class="field"><input id="peer" placeholder="192.168.1.20 or 100.101.42.7:8766"><button class="btn ghost" id="addpeer">Add</button></div>
+        <ul class="devlist" id="peers"></ul>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Leave group</h2>
+      <p>This device stops syncing. History stays on this device.</p>
+      <button class="btn danger" id="unpair">Leave group</button>
+    </div>
+    <div class="err" id="err1"></div>
+  </section>
+</main>
 <div id="toast"></div>
 <script>
 const $ = s => document.querySelector(s);
@@ -108,15 +204,99 @@ $("#list").addEventListener("click", async e => {
   copy(i);
 });
 
+
+// ---------------------------------------------------------------- devices tab
+async function api(method, url, body) {
+  const r = await fetch(url, {method, headers:{...H, "content-type":"application/json"}, body: body ? JSON.stringify(body) : undefined});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || data.error || ("HTTP " + r.status));
+  return data;
+}
+function showTab(t) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("#list").classList.toggle("hidden", t !== "clips");
+  $("#searchbar").classList.toggle("hidden", t !== "clips");
+  $("#devices").classList.toggle("hidden", t !== "devices");
+  if (t === "devices") loadDevices(); else $("#q").focus();
+  history.replaceState(null, "", t === "devices" ? "#devices" : "#");
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+let pairing = null;
+async function loadDevices() {
+  pairing = await fetch("/api/pairing").then(r => r.json());
+  $("#unpaired").classList.toggle("hidden", pairing.paired);
+  $("#paired").classList.toggle("hidden", !pairing.paired);
+  $("#name0").value = $("#name1").value = pairing.device_name;
+  $("#mode").value = pairing.mode;
+  $("#peers").innerHTML = pairing.static_peers.map(p => `<li>${esc(p)}<span style="margin-left:auto"></span><button class="btn ghost" data-peer="${esc(p)}">Remove</button></li>`).join("");
+  fetch("/api/autostart").then(r => r.json()).then(a => $("#autostart").checked = a.enabled);
+  renderDevList(); status();
+}
+let lastMetrics = null;
+function renderDevList() {
+  if (!pairing || !pairing.paired) return;
+  const m = lastMetrics || {nearby_devices:[]};
+  const rows = [`<li><span class="dot on"></span><b>${esc(pairing.device_name)}</b> <span style="color:var(--muted)">(this device)</span></li>`];
+  for (const n of m.nearby_devices) rows.push(`<li><span class="dot on"></span>${esc(n)} <span style="color:var(--muted)">· same Wi-Fi</span></li>`);
+  if (m.relay_connected) {
+    const others = Math.max(0, (m.relay_peers||1) - 1);
+    rows.push(`<li><span class="dot on"></span>Relay connected <span style="color:var(--muted)">· ${others} other device(s) online over the internet</span></li>`);
+  } else if (m.relay_configured) {
+    rows.push(`<li><span class="dot"></span>Relay <span style="color:var(--muted)">· connecting…</span></li>`);
+  }
+  $("#devlist").innerHTML = rows.join("");
+  const errs = Object.entries(m.errors||{}).map(([k,v]) => `${k}: ${v}`).join(" · ");
+  $("#devhint").textContent = errs ? "Problem: " + errs
+    : (m.nearby_devices.length || m.relay_connected) ? "Copy on one device, paste on another."
+    : "No other device connected right now. Make sure clipmind is running on them and you're on the same Wi-Fi.";
+}
+async function act(errEl, fn) {
+  $(errEl).textContent = "";
+  try { await fn(); } catch (e) { $(errEl).textContent = e.message; }
+}
+async function showCode() {
+  const c = await api("POST", "/api/pairing/code");
+  $("#qr").innerHTML = c.qr || '<p style="color:#333;padding:8px">QR unavailable: pip install qrcode. Copy the code below instead.</p>';
+  $("#codetext").textContent = c.code;
+  $("#codebox").classList.remove("hidden");
+  $("#showcode").classList.add("hidden");
+}
+$("#create").onclick = () => act("#err0", async () => {
+  await api("POST", "/api/pairing/create", {device_name: $("#name0").value, relay: $("#relay").value});
+  await loadDevices(); await showCode(); toast("Group created");
+});
+$("#join").onclick = () => act("#err0", async () => {
+  await api("POST", "/api/pairing/join", {device_name: $("#name0").value, code: $("#joincode").value});
+  $("#joincode").value = ""; await loadDevices(); toast("Joined");
+});
+$("#showcode").onclick = () => act("#err1", showCode);
+$("#hidecode").onclick = () => { $("#codebox").classList.add("hidden"); $("#showcode").classList.remove("hidden"); };
+$("#copycode").onclick = async () => { await navigator.clipboard.writeText($("#codetext").textContent); toast("Code copied"); };
+$("#rename").onclick = () => act("#err1", async () => { await api("POST", "/api/settings", {device_name: $("#name1").value}); await loadDevices(); toast("Renamed"); });
+$("#mode").onchange = () => act("#err1", async () => { await api("POST", "/api/settings", {mode: $("#mode").value}); toast("Saved"); });
+$("#autostart").onchange = () => act("#err1", async () => {
+  const r = await api("POST", "/api/autostart", {enabled: $("#autostart").checked});
+  $("#autostart").checked = r.enabled; toast(r.enabled ? "Will start at login" : "Won't start at login");
+});
+$("#addpeer").onclick = () => act("#err1", async () => { await api("POST", "/api/peers", {address: $("#peer").value}); $("#peer").value = ""; await loadDevices(); });
+$("#peers").onclick = e => { const p = e.target.dataset.peer; if (p) act("#err1", async () => { await api("DELETE", "/api/peers?address=" + encodeURIComponent(p)); await loadDevices(); }); };
+$("#unpair").onclick = () => act("#err1", async () => {
+  if (!confirm("Leave the group? This device stops syncing until you join again.")) return;
+  await api("POST", "/api/pairing/unpair"); $("#codebox").classList.add("hidden"); $("#showcode").classList.remove("hidden"); await loadDevices();
+});
+
 async function status() {
   try {
     const m = await fetch("/api/metrics").then(r => r.json());
+    lastMetrics = m; renderDevList();
     const near = (m.nearby_devices||[]), online = m.relay_connected || near.length;
     const where = near.length ? `nearby: ${near.join(", ")}` : (m.relay_connected ? "synced via relay" : "offline");
-    $("#status").innerHTML = `<span class="dot ${online?"on":""}"></span>${m.paired ? where : "not paired"} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
+    $("#status").innerHTML = `<span class="dot ${online?"on":""}"></span>${m.paired ? where : '<a href="#devices" onclick="showTab(\'devices\');return false" style="color:var(--accent)">connect devices</a>'} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
   } catch { $("#status").textContent = "agent not running"; }
 }
-run(); status(); setInterval(status, 5000);
+run(); status(); setInterval(status, 3000);
+fetch("/api/pairing").then(r => r.json()).then(p => { if (location.hash === "#devices" || !p.paired) showTab("devices"); });
 </script>
 </body>
 </html>

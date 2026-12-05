@@ -101,6 +101,10 @@ class LanNode:
             await ws.close()
         if self._server:
             self._server.close()
+            try:  # free the port before a restart re-binds it
+                await asyncio.wait_for(self._server.wait_closed(), 2)
+            except Exception:
+                pass
         if self._zc:
             await self._zc.async_unregister_all_services()
             await self._zc.async_close()

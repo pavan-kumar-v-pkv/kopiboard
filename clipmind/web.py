@@ -1,17 +1,21 @@
 """Local-only search UI and JSON API on 127.0.0.1. Never bind this to a public interface."""
 from __future__ import annotations
 
+import base64
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
+from . import autostart, qr
+from .config import MODES, apply_mode, current_mode, reset_sync_cursor, save_settings
+from .crypto import PairingInfo, new_group_key
 from .engine import Engine
 from .search import search
 
 
-def create_app(engine: Engine, sync=None, lan=None) -> FastAPI:
+def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
     app = FastAPI(title="clipmind", docs_url=None, redoc_url=None)
     store = engine.store
     port = engine.settings.ui_port
@@ -79,13 +83,149 @@ def create_app(engine: Engine, sync=None, lan=None) -> FastAPI:
         store.delete(item_id)
         return {"ok": True}
 
+    # ------------------------------------------------------------- pairing and devices
+    settings = engine.settings
+
+    def relay_client():
+        return agent.client if agent else sync
+
+    def lan_node():
+        return agent.lan if agent else lan
+
+    async def apply_changes():
+        """Persist settings and restart the transports so the change takes effect immediately."""
+        save_settings(settings)
+        if agent:
+            await agent.reconfigure()
+
+    def clean_relay(value) -> str | None:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if not value.startswith(("ws://", "wss://")):
+            raise HTTPException(400, "The relay address must start with ws:// or wss://")
+        return value.rstrip("/")
+
+    def clean_name(value) -> str | None:
+        value = " ".join((value or "").split())[:60]
+        return value or None
+
+    def pairing_response():
+        code = PairingInfo(settings.relay_url or "", base64.b64decode(settings.group_key_b64)).encode()
+        return {"code": code, "qr": qr.svg_for(code)}
+
+    @app.get("/api/pairing")
+    def pairing_state():
+        return {"paired": settings.paired, "relay_url": settings.relay_url, "mode": current_mode(settings),
+                "device_name": settings.device_name, "static_peers": settings.static_peers,
+                "qr_available": qr.svg_for("x") is not None}
+
+    @app.post("/api/pairing/code")
+    def pairing_code():
+        if not settings.paired:
+            raise HTTPException(400, "This device isn't in a group yet")
+        return pairing_response()
+
+    @app.post("/api/pairing/create")
+    async def pairing_create(payload: dict = Body(default_factory=dict)):
+        if settings.paired and not payload.get("replace"):
+            raise HTTPException(409, "Already in a group")
+        name = clean_name(payload.get("device_name"))
+        settings.relay_url = clean_relay(payload.get("relay"))
+        settings.group_key_b64 = base64.b64encode(new_group_key()).decode()
+        if name:
+            settings.device_name = name
+        reset_sync_cursor()
+        await apply_changes()
+        return pairing_response()
+
+    @app.post("/api/pairing/join")
+    async def pairing_join(payload: dict = Body(default_factory=dict)):
+        if settings.paired and not payload.get("replace"):
+            raise HTTPException(409, "Already in a group")
+        try:
+            info = PairingInfo.decode(payload.get("code") or "")
+        except Exception:
+            raise HTTPException(400, "That doesn't look like a clipmind pairing code. "
+                                     "It should start with clipmind1:")
+        name = clean_name(payload.get("device_name"))
+        settings.relay_url = info.relay_url or None
+        settings.group_key_b64 = base64.b64encode(info.key).decode()
+        if name:
+            settings.device_name = name
+        reset_sync_cursor()
+        await apply_changes()
+        return {"ok": True}
+
+    @app.post("/api/pairing/unpair")
+    async def pairing_unpair():
+        settings.relay_url = settings.group_key_b64 = None
+        reset_sync_cursor()
+        await apply_changes()
+        return {"ok": True}
+
+    @app.post("/api/settings")
+    async def update_settings(payload: dict = Body(default_factory=dict)):
+        if "device_name" in payload:
+            name = clean_name(payload["device_name"])
+            if not name:
+                raise HTTPException(400, "Name can't be empty")
+            settings.device_name = name
+        if "mode" in payload:
+            if payload["mode"] not in MODES:
+                raise HTTPException(400, f"mode must be one of {', '.join(MODES)}")
+            apply_mode(settings, payload["mode"])
+        await apply_changes()
+        return {"ok": True, "mode": current_mode(settings)}
+
+    @app.post("/api/peers")
+    async def add_peer(payload: dict = Body(default_factory=dict)):
+        addr = (payload.get("address") or "").strip()
+        if not addr or " " in addr:
+            raise HTTPException(400, "Enter an address like 100.101.42.7 or 100.101.42.7:8766")
+        if ":" not in addr:
+            addr += f":{settings.lan_port}"
+        if addr not in settings.static_peers:
+            settings.static_peers.append(addr)
+        await apply_changes()
+        return {"static_peers": settings.static_peers}
+
+    @app.delete("/api/peers")
+    async def remove_peer(address: str):
+        settings.static_peers = [p for p in settings.static_peers if p != address]
+        await apply_changes()
+        return {"static_peers": settings.static_peers}
+
+    @app.get("/api/autostart")
+    def autostart_state():
+        try:
+            return {"enabled": autostart.is_enabled()}
+        except Exception:
+            return {"enabled": False}
+
+    @app.post("/api/autostart")
+    def autostart_set(payload: dict = Body(default_factory=dict)):
+        try:
+            if payload.get("enabled"):
+                detail = autostart.enable()
+            else:
+                autostart.disable()
+                detail = "removed"
+        except Exception as e:
+            raise HTTPException(500, f"Couldn't change startup settings: {e}")
+        return {"enabled": autostart.is_enabled(), "detail": detail}
+
     @app.get("/api/metrics")
     def metrics():
         m = engine.metrics
+        client, node = relay_client(), lan_node()
         return {**store.stats(), **{k: v for k, v in m.__dict__.items()},
                 "avg_ocr_ms": round(m.ocr_ms_total / m.ocr_runs, 1) if m.ocr_runs else None,
-                "relay_connected": bool(sync and sync.connected), "paired": engine.settings.paired,
-                "nearby_devices": lan.peer_names if lan else [],
-                "device": engine.settings.device_name}
+                "relay_connected": bool(client and client.connected), "paired": settings.paired,
+                "relay_configured": settings.use_relay,
+                "relay_peers": client.peers if client and client.connected else 0,
+                "nearby_devices": node.peer_names if node else [],
+                "errors": dict(agent.errors) if agent else {},
+                "device": settings.device_name, "device_id": settings.device_id}
 
     return app
