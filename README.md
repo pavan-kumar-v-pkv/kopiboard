@@ -136,12 +136,13 @@ A synthetic week of realistic history (50 clips: shell commands, SQL, links, not
 
 | Mode | hit@1 | hit@5 | MRR | p50 latency |
 |---|---|---|---|---|
-| Keyword only (FTS5/BM25) | 0.74 | 0.89 | 0.80 | 0.1 ms |
-| Vector only (hash n-gram embedder) | 0.31 | 0.86 | 0.56 | 0.2 ms |
-| **Hybrid (RRF)** | **0.74** | **0.91** | **0.82** | 0.3 ms |
-| Hybrid with `bge-small-en-v1.5` | run `CLIPMIND_EMBEDDER=fast python evals/retrieval_eval.py` | | | |
+| Keyword only (FTS5/BM25) | 0.74 | 0.89 | 0.80 | 0.2 ms |
+| Vector only (`bge-small-en-v1.5`) | 0.37 | 0.94 | 0.63 | 5.2 ms |
+| **Hybrid (RRF)** | **0.77** | **0.97** | **0.86** | 5.9 ms |
 
-What the misses show: the offline hash embedder is lexical, so pure paraphrases fail ("undo last commit" → `git reset --soft HEAD~1`, "jira ticket" → an `atlassian.net` URL). That gap is what the real embedding model is for. CI publishes both result sets as artifacts.
+Measured on a MacBook Air M1 with the local ONNX model. Hybrid finds the right clip in the top 5 for 34 of 35 queries.
+
+What the numbers show: the keyword and semantic retrievers fail on different queries. Keyword search misses paraphrases ("undo last commit" → `git reset --soft HEAD~1`), and vector search alone ranks the exact match lower when a query has a distinctive token (a ticket ID, a flag). Fusing them is what lifts hit@5 from 0.89 to 0.97. Vector-only hit@1 is low because most clipboard queries are short and keyword-heavy, which is the argument for hybrid rather than pure embeddings. The offline hash-embedder baseline (`CLIPMIND_EMBEDDER=hash`) scores 0.74 / 0.91 / 0.82, and CI tracks both.
 
 ### Secret guard: precision and recall
 
