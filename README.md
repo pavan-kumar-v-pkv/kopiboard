@@ -8,7 +8,7 @@ Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboa
 
 <sub>The local window with sample data: "last tuesday" becomes a date filter, a screenshot sent from the phone is found by its text, the API key was blocked from syncing, and devices pair by scanning a QR.</sub>
 
-> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested, including end to end between a MacBook Air (M1) and a Galaxy S24 Ultra.
+> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested, including end to end between a MacBook Air (M1), a Galaxy S24 Ultra and a OnePlus Nord 2.
 
 ---
 
