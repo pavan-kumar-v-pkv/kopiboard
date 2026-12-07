@@ -165,3 +165,28 @@ def test_lan_addresses_prefers_home_wifi(monkeypatch):
     import clipmind.lan as lan
     monkeypatch.setattr(lan, "_local_ipv4s", lambda: ["100.101.42.7", "8.8.8.8", "192.168.0.10", "172.17.0.1", "10.0.0.5"])
     assert lan.lan_addresses(8766) == ["192.168.0.10:8766", "10.0.0.5:8766", "172.17.0.1:8766", "100.101.42.7:8766"]
+
+
+def test_store_revision_tracks_every_list_change(make_engine):
+    e = make_engine("mac")
+    st = e.store
+    r0 = st.revision
+    it = e.ingest_local_text("first clip").item
+    assert st.revision > r0
+    r1 = st.revision
+    e.ingest_local_text("first clip")            # re-copy moves it to the top
+    assert st.revision > r1
+    for change in (lambda: st.set_pinned(it.id, True), lambda: st.update_content(it.id, "ocr text"),
+                   lambda: st.delete(it.id)):
+        before = st.revision
+        change()
+        assert st.revision > before
+
+
+def test_events_endpoint_streams_current_revision(make_engine):
+    e = make_engine("mac")
+    e.ingest_local_text("hello")
+    with TestClient(create_app(e)).stream("GET", "/api/events?once=true") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        body = "".join(r.iter_text())
+    assert f"data: {e.store.revision}" in body

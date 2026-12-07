@@ -35,6 +35,8 @@
   .tabs button { background:none; border:0; color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; font:inherit; }
   .tabs button.on { background:var(--panel); color:var(--text); border:1px solid var(--line); }
   .hidden { display:none !important; }
+  .item.fresh { animation: fresh 1.6s ease-out; }
+  @keyframes fresh { from { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
   .card h2 { font-size:14px; margin:0 0 4px; }
   .card p { color:var(--muted); margin:4px 0 12px; font-size:13px; }
@@ -159,7 +161,7 @@ function render() {
   const list = $("#list");
   if (!results.length) { list.innerHTML = '<div class="empty">Nothing found. Copy something and it will show up here.</div>'; return; }
   list.innerHTML = results.map((r, i) => `
-    <div class="item ${i===sel?"sel":""}" data-i="${i}">
+    <div class="item${fresh.has(r.id)?" fresh":""} ${i===sel?"sel":""}" data-i="${i}">
       <div class="meta">
         <span>${ago(r.created_at)}</span><span>${esc(r.source||"")}</span>
         ${r.kind==="image"?'<span class="tag">image</span>':""}
@@ -176,10 +178,16 @@ function render() {
     </div>`).join("");
 }
 
-async function run() {
+let seen = new Set(), fresh = new Set();
+async function run(keepSelection = false) {
   const q = $("#q").value;
   const res = await fetch("/api/search?k=40&q=" + encodeURIComponent(q)).then(r => r.json());
-  results = res.results; sel = 0;
+  const selId = keepSelection && results[sel] ? results[sel].id : null;
+  results = res.results;
+  fresh = keepSelection ? new Set(results.filter(r => !seen.has(r.id)).map(r => r.id)) : new Set();
+  results.forEach(r => seen.add(r.id));
+  const i = selId == null ? -1 : results.findIndex(r => r.id === selId);
+  sel = i >= 0 && sel > 0 ? i : 0;
   const p = res.parsed;
   $("#parsed").textContent = p ? [p.text && `“${p.text}”`, ...p.notes].filter(Boolean).join(" · ") + (res.took_ms!=null?`  ·  ${res.took_ms} ms`:"") : "";
   render();
@@ -299,6 +307,18 @@ async function status() {
   } catch { $("#status").textContent = "agent not running"; }
 }
 run(); status(); setInterval(status, 3000);
+
+// Live updates: the server pushes an event whenever the clip list changes.
+let liveTimer, dirty = false;
+function liveRefresh() {
+  if ($("#list").classList.contains("hidden")) { dirty = true; return; }  // on Devices tab: refresh on return
+  clearTimeout(liveTimer); liveTimer = setTimeout(() => { run(true); status(); }, 150);
+}
+let firstEvent = true;
+const events = new EventSource("/api/events");
+events.onmessage = () => { if (firstEvent) { firstEvent = false; return; } liveRefresh(); };
+events.onopen = () => { if (!firstEvent) liveRefresh(); };  // reconnected after sleep: catch up
+document.querySelector('[data-tab="clips"]').addEventListener("click", () => { if (dirty) { dirty = false; run(true); } });
 fetch("/api/pairing").then(r => r.json()).then(p => { if (location.hash === "#devices" || !p.paired) showTab("devices"); });
 </script>
 </body>

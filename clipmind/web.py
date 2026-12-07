@@ -1,12 +1,13 @@
 """Local-only search UI and JSON API on 127.0.0.1. Never bind this to a public interface."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import time
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from . import autostart, qr
 from .config import MODES, apply_mode, current_mode, reset_sync_cursor, save_settings
@@ -41,6 +42,29 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index():
         return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+
+    @app.get("/api/events")
+    async def events(request: Request, once: bool = False):
+        """Server-sent events: one message whenever the clip list changes (new clip from any device,
+        OCR text arriving, pin, delete), so the window updates without a reload."""
+        async def stream():
+            last = store.revision
+            yield f"retry: 2000\ndata: {last}\n\n"
+            idle = 0.0
+            while not once:
+                await asyncio.sleep(0.3)
+                if await request.is_disconnected():
+                    return
+                if store.revision != last:
+                    last, idle = store.revision, 0.0
+                    yield f"data: {last}\n\n"
+                else:
+                    idle += 0.3
+                    if idle >= 15:  # keep-alive so proxies and sleep/wake don't silently drop it
+                        idle = 0.0
+                        yield ": ping\n\n"
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/search")
     def api_search(q: str = "", k: int = 25, mode: str = "hybrid"):

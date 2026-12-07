@@ -96,6 +96,8 @@ class Store:
         self._db.executescript(SCHEMA)
         self.embedder = embedder or get_embedder()
         self.history_limit = history_limit
+        # Bumped on every change to the list, so the window can refresh itself (see /api/events).
+        self.revision = 0
 
     # ---------- writes ----------
     def add(self, *, uid: str, kind: str, content: str, chash: str, blob_path: str | None = None,
@@ -108,6 +110,7 @@ class Store:
                 self._db.execute("UPDATE items SET created_at=?, use_count=use_count+1 WHERE id=?",
                                  (now, existing["id"]))
                 self._db.commit()
+                self.revision += 1  # moved to the top
                 return self.get(existing["id"])
             dup_uid = self._db.execute("SELECT id FROM items WHERE uid=?", (uid,)).fetchone()
             if dup_uid:  # replayed message
@@ -120,6 +123,7 @@ class Store:
             if content.strip():
                 self._embed_and_store(item_id, content)
             self._db.commit()
+            self.revision += 1
             self._enforce_limit()
             return self.get(item_id)
 
@@ -131,6 +135,7 @@ class Store:
             if content.strip():
                 self._embed_and_store(item_id, content)
             self._db.commit()
+            self.revision += 1
 
     def _embed_and_store(self, item_id: int, content: str) -> None:
         vec = self.embedder.embed([content])[0].astype(np.float32)
@@ -141,12 +146,14 @@ class Store:
         with self._lock:
             self._db.execute("UPDATE items SET pinned=? WHERE id=?", (int(pinned), item_id))
             self._db.commit()
+            self.revision += 1
 
     def delete(self, item_id: int) -> None:
         with self._lock:
             row = self._db.execute("SELECT blob_path FROM items WHERE id=?", (item_id,)).fetchone()
             self._db.execute("DELETE FROM items WHERE id=?", (item_id,))
             self._db.commit()
+            self.revision += 1
         if row and row["blob_path"]:
             Path(row["blob_path"]).unlink(missing_ok=True)
 
