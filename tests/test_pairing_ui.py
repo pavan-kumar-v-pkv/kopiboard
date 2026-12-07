@@ -4,13 +4,13 @@ import base64
 
 from fastapi.testclient import TestClient
 
-from clipmind import autostart
-from clipmind.agent import Agent
-from clipmind.config import Settings, apply_mode, current_mode, data_dir
-from clipmind.crypto import PairingInfo
-from clipmind.web import create_app
+from kopiboard import autostart
+from kopiboard.agent import Agent
+from kopiboard.config import Settings, apply_mode, current_mode, data_dir
+from kopiboard.crypto import PairingInfo
+from kopiboard.web import create_app
 
-H = {"x-clipmind": "1"}
+H = {"x-kopiboard": "1"}
 
 
 def unpaired(make_engine, name):
@@ -25,7 +25,7 @@ def test_create_then_join_shares_the_key(make_engine):
     assert a.get("/api/pairing").json()["paired"] is False
 
     res = a.post("/api/pairing/create", json={"device_name": "My Mac"}, headers=H).json()
-    assert res["code"].startswith("clipmind1:") and res["qr"].startswith("<svg")
+    assert res["code"].startswith("kopiboard1:") and res["qr"].startswith("<svg")
     assert mac.settings.device_name == "My Mac" and mac.settings.relay_url is None
 
     assert b.post("/api/pairing/join", json={"code": res["code"]}, headers=H).status_code == 200
@@ -50,7 +50,7 @@ def test_bad_code_and_unpair(make_engine):
     e = unpaired(make_engine, "pc")
     c = TestClient(create_app(e))
     r = c.post("/api/pairing/join", json={"code": "hello"}, headers=H)
-    assert r.status_code == 400 and "clipmind1:" in r.json()["detail"]
+    assert r.status_code == 400 and "kopiboard1:" in r.json()["detail"]
     other = make_engine("mac")
     code = PairingInfo("", base64.b64decode(other.settings.group_key_b64)).encode()
     assert c.post("/api/pairing/join", json={"code": code}, headers=H).status_code == 200
@@ -88,10 +88,10 @@ def test_mode_helpers_roundtrip():
 
 def test_autostart_files_are_well_formed(tmp_path):
     import plistlib
-    plist = plistlib.loads(autostart.mac_plist(["/venv/bin/python", "-m", "clipmind", "run"], tmp_path / "a.log"))
-    assert plist["ProgramArguments"][-2:] == ["clipmind", "run"] and plist["RunAtLoad"]
-    desktop = autostart.linux_desktop(["/my venv/python", "-m", "clipmind", "run"])
-    assert 'Exec="/my venv/python" -m clipmind run' in desktop
+    plist = plistlib.loads(autostart.mac_plist(["/venv/bin/python", "-m", "kopiboard", "run"], tmp_path / "a.log"))
+    assert plist["ProgramArguments"][-2:] == ["kopiboard", "run"] and plist["RunAtLoad"]
+    desktop = autostart.linux_desktop(["/my venv/python", "-m", "kopiboard", "run"])
+    assert 'Exec="/my venv/python" -m kopiboard run' in desktop
 
 
 def test_agent_restarts_transports_when_pairing_changes(make_engine):
@@ -140,7 +140,7 @@ def test_agent_restarts_transports_when_pairing_changes(make_engine):
 
 
 def test_pairing_code_carries_host_hints_and_join_uses_them(make_engine, monkeypatch):
-    import clipmind.web as web
+    import kopiboard.web as web
     monkeypatch.setattr(web, "lan_addresses", lambda port: [f"192.168.0.10:{port}"])
     mac, pc = unpaired(make_engine, "mac"), unpaired(make_engine, "pc")
     code = TestClient(create_app(mac)).post("/api/pairing/create", json={}, headers=H).json()["code"]
@@ -153,16 +153,16 @@ def test_pairing_code_carries_host_hints_and_join_uses_them(make_engine, monkeyp
 
 def test_old_codes_still_decode_and_hosts_are_sanitised():
     key = bytes(range(32))
-    old = "clipmind1:eyJ2IjoxLCJyIjoiIiwiayI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHhBUkVoTVVGUllYR0JrYUd4d2RIaDg9In0"
+    old = "kopiboard1:eyJ2IjoxLCJyIjoiIiwiayI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHhBUkVoTVVGUllYR0JrYUd4d2RIaDg9In0"
     assert PairingInfo.decode(old).hosts == [] and PairingInfo.decode(old).key == key
-    body = PairingInfo("", key).encode()[len("clipmind1:"):]
+    body = PairingInfo("", key).encode()[len("kopiboard1:"):]
     assert '"h"' not in base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode()
     weird = PairingInfo("", key, hosts=["a" * 100, "10.0.0.2:8766"]).encode()
     assert PairingInfo.decode(weird).hosts == ["10.0.0.2:8766"]
 
 
 def test_lan_addresses_prefers_home_wifi(monkeypatch):
-    import clipmind.lan as lan
+    import kopiboard.lan as lan
     monkeypatch.setattr(lan, "_local_ipv4s", lambda: ["100.101.42.7", "8.8.8.8", "192.168.0.10", "172.17.0.1", "10.0.0.5"])
     assert lan.lan_addresses(8766) == ["192.168.0.10:8766", "10.0.0.5:8766", "172.17.0.1:8766", "100.101.42.7:8766"]
 
@@ -190,3 +190,33 @@ def test_events_endpoint_streams_current_revision(make_engine):
         assert r.headers["content-type"].startswith("text/event-stream")
         body = "".join(r.iter_text())
     assert f"data: {e.store.revision}" in body
+
+
+def test_codes_from_before_the_rename_still_work():
+    key = bytes(range(32))
+    new = PairingInfo("", key, hosts=["192.168.0.10:8766"]).encode()
+    assert new.startswith("kopiboard1:")
+    legacy = "clipmind1:" + new[len("kopiboard1:"):]
+    assert PairingInfo.decode(legacy).key == key and PairingInfo.decode(legacy).hosts == ["192.168.0.10:8766"]
+
+
+def test_old_clipmind_folder_is_migrated(tmp_path, monkeypatch):
+    import sqlite3
+    from kopiboard import config
+    monkeypatch.delenv("KOPIBOARD_HOME", raising=False)
+    monkeypatch.delenv("CLIPMIND_HOME", raising=False)
+    monkeypatch.setattr(config, "_default_dir", lambda name: tmp_path / name)
+    old = tmp_path / "clipmind"
+    (old / "blobs").mkdir(parents=True)
+    (old / "blobs" / "a.png").write_bytes(b"png")
+    (old / "settings.json").write_text('{"device_name": "Mac"}')
+    con = sqlite3.connect(old / "history.db")
+    con.execute("CREATE TABLE items(id INTEGER PRIMARY KEY, blob_path TEXT)")
+    con.execute("INSERT INTO items(blob_path) VALUES (?)", (str(old / "blobs" / "a.png"),))
+    con.commit(); con.close()
+
+    d = config.data_dir()
+    assert d == tmp_path / "kopiboard" and not old.exists()
+    assert (d / "settings.json").read_text() == '{"device_name": "Mac"}'
+    path = sqlite3.connect(d / "history.db").execute("SELECT blob_path FROM items").fetchone()[0]
+    assert path == str(d / "blobs" / "a.png") and open(path, "rb").read() == b"png"

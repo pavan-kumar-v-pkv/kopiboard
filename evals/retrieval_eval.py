@@ -4,7 +4,7 @@ Builds a week of realistic clipboard history (text + OCR'd screenshots) with fix
 timestamps, runs labelled queries, and reports hit@1, hit@5 and MRR for each mode.
 
   python evals/retrieval_eval.py                    # hash embedder (offline baseline)
-  CLIPMIND_EMBEDDER=fast python evals/retrieval_eval.py   # bge-small (pip install .[embed])
+  KOPIBOARD_EMBEDDER=fast python evals/retrieval_eval.py   # bge-small (pip install .[embed])
   python evals/retrieval_eval.py --show-misses
 """
 from __future__ import annotations
@@ -19,9 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clipmind.embed import get_embedder  # noqa: E402
-from clipmind.search import search  # noqa: E402
-from clipmind.store import Store, content_hash  # noqa: E402
+from kopiboard.embed import get_embedder  # noqa: E402
+from kopiboard.search import search  # noqa: E402
+from kopiboard.store import Store, content_hash  # noqa: E402
 
 DATA = Path(__file__).parent / "data"
 NOW = datetime(2026, 11, 21, 18, 0)  # Saturday evening; "last tuesday" = Nov 17

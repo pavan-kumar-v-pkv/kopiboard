@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clipmind.secret_guard import scan  # noqa: E402
+from kopiboard.secret_guard import scan  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "secrets.jsonl"
 

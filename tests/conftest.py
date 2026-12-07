@@ -3,22 +3,22 @@ import os
 
 import pytest
 
-os.environ.setdefault("CLIPMIND_EMBEDDER", "hash")
+os.environ.setdefault("KOPIBOARD_EMBEDDER", "hash")
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLIPMIND_HOME", str(tmp_path))
+    monkeypatch.setenv("KOPIBOARD_HOME", str(tmp_path))
     return tmp_path
 
 
 @pytest.fixture
 def make_engine(home):
-    from clipmind.config import Settings
-    from clipmind.crypto import new_group_key
-    from clipmind.embed import HashEmbedder
-    from clipmind.engine import Engine
-    from clipmind.store import Store
+    from kopiboard.config import Settings
+    from kopiboard.crypto import new_group_key
+    from kopiboard.embed import HashEmbedder
+    from kopiboard.engine import Engine
+    from kopiboard.store import Store
 
     key = base64.b64encode(new_group_key()).decode()
     created = []

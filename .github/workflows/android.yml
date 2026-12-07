@@ -20,23 +20,36 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests (crypto + secret guard vs Python vectors)
         run: ./gradlew --no-daemon testDebugUnitTest
-      - name: Build APK
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Build APK (signed with the project key when it's configured)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 secret not set: APK is signed with a throwaway debug key, so it can't update over a previous install."
+            echo "SIGNED=debug" >> "$GITHUB_ENV"
+          fi
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk kopiboard-android.apk
+          rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         with:
-          name: clipmind-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: kopiboard-android
+          path: android/kopiboard-android.apk
       - name: Publish APK to the android-latest release
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk clipmind-android.apk
           gh release view android-latest >/dev/null 2>&1 || gh release create android-latest \
             --prerelease --title "Android app (latest build)" \
-            --notes "Debug-signed APK built from main by CI. Install on Android 10+: open this page on your phone, download clipmind-android.apk, allow installs from your browser."
-          gh release upload android-latest clipmind-android.apk --clobber
-          gh release edit android-latest --notes "Debug-signed APK built from main by CI (commit ${GITHUB_SHA::7}). Install on Android 10+: open this page on your phone, download clipmind-android.apk, allow installs from your browser."
+            --notes "APK built from main by CI. Install on Android 10+: open this page on your phone, download kopiboard-android.apk, allow installs from your browser."
+          gh release upload android-latest kopiboard-android.apk --clobber
+          gh release edit android-latest --notes "APK built from main by CI (commit ${GITHUB_SHA::7}, build ${GITHUB_RUN_NUMBER}, ${SIGNED}-signed). Install on Android 10+: open this page on your phone, download kopiboard-android.apk, allow installs from your browser. If Android says App not installed, uninstall the old kopiboard first (one time only, see docs/SETUP.md)."
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

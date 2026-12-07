@@ -76,7 +76,7 @@ def test_image_sync_and_ocr_indexing(make_engine):
     r2 = win.ingest_remote(mac.sent[0])
     assert r2.item.kind == "image"
     win._ocr_pool.shutdown(wait=True)
-    from clipmind.search import search
+    from kopiboard.search import search
     _, hits = search(win.store, "screenshot invoice 4471")
     assert hits and hits[0].item.id == r2.item.id
 

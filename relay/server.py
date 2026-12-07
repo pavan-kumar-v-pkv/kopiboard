@@ -12,7 +12,7 @@ Wire protocol (JSON over WebSocket at /ws):
   relay  → {"t":"ack","id":..,"seq":n}
   client ↔ {"t":"ping"} / {"t":"pong"}
 
-Run:  clipmind-relay --host 0.0.0.0 --port 8787   (or docker, see relay/Dockerfile)
+Run:  kopiboard-relay --host 0.0.0.0 --port 8787   (or docker, see relay/Dockerfile)
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
-log = logging.getLogger("clipmind.relay")
+log = logging.getLogger("kopiboard.relay")
 
 BUFFER_SIZE = int(os.environ.get("RELAY_BUFFER", "50"))         # messages kept per room
 BUFFER_TTL = float(os.environ.get("RELAY_TTL", str(24 * 3600)))  # seconds
@@ -80,7 +80,7 @@ async def lifespan(_app):
     task.cancel()
 
 
-app = FastAPI(title="clipmind relay", docs_url=None, redoc_url=None, lifespan=lifespan)
+app = FastAPI(title="kopiboard relay", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
 @app.get("/health")
@@ -170,7 +170,7 @@ async def ws_endpoint(ws: WebSocket):
 
 def main():
     import uvicorn
-    p = argparse.ArgumentParser(description="clipmind zero-knowledge relay")
+    p = argparse.ArgumentParser(description="kopiboard zero-knowledge relay")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8787")))
     a = p.parse_args()

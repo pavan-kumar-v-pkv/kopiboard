@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from clipmind.lan import LanNode
+from kopiboard.lan import LanNode
 
 
 async def wait_for(cond, timeout=5.0):

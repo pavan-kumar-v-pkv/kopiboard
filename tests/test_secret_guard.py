@@ -1,6 +1,6 @@
 import pytest
 
-from clipmind.secret_guard import contains_secret, mask
+from kopiboard.secret_guard import contains_secret, mask
 
 SECRETS = [
     "AKIAIOSFODNN7EXAMPLQ",
@@ -18,7 +18,7 @@ SECRETS = [
 SAFE = [
     "docker run -p 8080:80 -v $(pwd):/app nginx:latest",
     "git commit -m 'fix flaky test in sync client'",
-    "https://github.com/pavan-kumar-v-pkv/clipmind/blob/main/README.md",
+    "https://github.com/pavan-kumar-v-pkv/kopiboard/blob/main/README.md",
     "password = os.environ['DB_PASSWORD']",
     "API_KEY=<your-api-key>",
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

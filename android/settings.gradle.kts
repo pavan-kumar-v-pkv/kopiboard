@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "clipmind-android"
+rootProject.name = "kopiboard-android"
 include(":app")

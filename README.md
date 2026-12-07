@@ -1,10 +1,10 @@
-# clipmind
+# kopiboard
 
 **An end-to-end encrypted clipboard that syncs across your devices and remembers everything you copied, without remembering your passwords.**
 
 Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboard works but across platforms. A week later, search for *"that docker command I copied last Tuesday"* or *"the screenshot with the invoice number"* and get it back in milliseconds. API keys and passwords are caught before they're synced or indexed.
 
-![clipmind demo: natural-language search over clipboard history, OCR'd screenshot from the phone, a masked API key, and pairing a device by QR](docs/demo.gif)
+![kopiboard demo: natural-language search over clipboard history, OCR'd screenshot from the phone, a masked API key, and pairing a device by QR](docs/demo.gif)
 
 <sub>The local window with sample data: "last tuesday" becomes a date filter, a screenshot sent from the phone is found by its text, the API key was blocked from syncing, and devices pair by scanning a QR.</sub>
 
@@ -16,9 +16,9 @@ Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboa
 
 Clipboard sync between platforms is patchy. Apple's Universal Clipboard is Apple-only, and Phone Link mostly covers Windows and Android. The tools that do work across platforms (KDE Connect, ClipCascade and others) treat the clipboard as a pipe, so once something scrolls out of history it's gone.
 
-clipmind treats your clipboard as **searchable memory**:
+kopiboard treats your clipboard as **searchable memory**:
 
-| | Plain clipboard sync | clipmind |
+| | Plain clipboard sync | kopiboard |
 |---|---|---|
 | Mac ⇄ Windows ⇄ Linux | ✓ | ✓ |
 | Android phone ⇄ computer | partly | ✓ automatic to the phone, one tap from the phone |
@@ -62,40 +62,40 @@ flowchart LR
 Requires Python 3.10+.
 
 ```bash
-git clone https://github.com/pavan-kumar-v-pkv/clipmind && cd clipmind
+git clone https://github.com/pavan-kumar-v-pkv/kopiboard && cd kopiboard
 pip install -e ".[embed]"          # + ".[mac]" on macOS, ".[windows]" on Windows
 ```
 
 **Simplest setup: the window (no commands after install)**
 
 ```bash
-clipmind app        # opens http://127.0.0.1:8765 in your browser and starts the agent
+kopiboard app        # opens http://127.0.0.1:8765 in your browser and starts the agent
 ```
 
 1. On the first computer: **Devices → Create group**. A QR code and a copyable code appear.
-2. On the phone: clipmind app → Pair → scan the QR. On another computer: `clipmind app` → Devices → paste the code → **Join group**.
-3. Tick **Start clipmind when I log in** on each computer. From then on it runs by itself; open the window any time with `clipmind app` (or bookmark the URL).
+2. On the phone: kopiboard app → Pair → scan the QR. On another computer: `kopiboard app` → Devices → paste the code → **Join group**.
+3. Tick **Start kopiboard when I log in** on each computer. From then on it runs by itself; open the window any time with `kopiboard app` (or bookmark the URL).
 
-Pairing, renaming, switching between Wi-Fi-only and relay, adding a device by IP and leaving the group all take effect immediately, with no restart. `clipmind autostart on` does the login item from the terminal.
+Pairing, renaming, switching between Wi-Fi-only and relay, adding a device by IP and leaving the group all take effect immediately, with no restart. `kopiboard autostart on` does the login item from the terminal.
 
 <details><summary>Same thing from the terminal</summary>
 
 ```bash
-clipmind init                 # on the Mac: prints a pairing code
-clipmind join 'clipmind1:…'   # on the Windows PC
-clipmind run                  # on both; they find each other automatically
+kopiboard init                 # on the Mac: prints a pairing code
+kopiboard join 'kopiboard1:…'   # on the Windows PC
+kopiboard run                  # on both; they find each other automatically
 ```
 </details>
 
-Allow incoming connections when macOS or Windows Firewall asks (port 8766). If your network blocks discovery (corporate Wi-Fi, guest networks, VPN), point the devices at each other: `clipmind add-peer 192.168.1.20:8766`. This also works over Tailscale.
+Allow incoming connections when macOS or Windows Firewall asks (port 8766). If your network blocks discovery (corporate Wi-Fi, guest networks, VPN), point the devices at each other: `kopiboard add-peer 192.168.1.20:8766`. This also works over Tailscale.
 
 **To also sync when you're not on the same network, add a relay:**
 
 **1. Run a relay** somewhere both machines can reach: a home server, a $4 VPS, or just your laptop on the same Wi-Fi or Tailscale network.
 
 ```bash
-clipmind-relay --port 8787
-# or: docker build -f relay/Dockerfile -t clipmind-relay . && docker run -p 8787:8787 clipmind-relay
+kopiboard-relay --port 8787
+# or: docker build -f relay/Dockerfile -t kopiboard-relay . && docker run -p 8787:8787 kopiboard-relay
 ```
 
 Use `wss://` behind a TLS proxy (Caddy, Cloudflare Tunnel) if the relay is on the public internet. Clips are already end-to-end encrypted, but TLS hides metadata.
@@ -104,37 +104,33 @@ Use `wss://` behind a TLS proxy (Caddy, Cloudflare Tunnel) if the relay is on th
 
 ```bash
 # on the Mac
-clipmind init --relay wss://relay.example.com    # prints a pairing code + QR
+kopiboard init --relay wss://relay.example.com    # prints a pairing code + QR
 
 # on the Windows PC
-clipmind join 'clipmind1:eyJ2Ijox...'
+kopiboard join 'kopiboard1:eyJ2Ijox...'
 ```
 
 **3. Run the agent on each device**
 
 ```bash
-clipmind run            # watches clipboard, syncs, serves the UI at http://127.0.0.1:8765
+kopiboard run            # watches clipboard, syncs, serves the UI at http://127.0.0.1:8765
 ```
 
 **4. Search**
 
 ```bash
-clipmind search "docker command last tuesday"
-clipmind search "invoice screenshot" --copy 1
-clipmind history
+kopiboard search "docker command last tuesday"
+kopiboard search "invoice screenshot" --copy 1
+kopiboard history
 ```
 
 ### Android
 
-Download `clipmind-android.apk` from the [android-latest release](../../releases/tag/android-latest) on your phone, install it (allow installs from your browser), then:
+Download `kopiboard-android.apk` from the [android-latest release](../../releases/tag/android-latest) on your phone, install it (allow installs from your browser), then:
 
-1. On your computer, open the window (`clipmind app`) → Devices → Show QR code (or run `clipmind pair-code`).
+1. On your computer, open the window (`kopiboard app`) → Devices → Show QR code (or run `kopiboard pair-code`).
 2. In the app, tap **Scan QR code**, or paste the code.
-3. Allow notifications, and set **Battery → Unrestricted** for clipmind (Samsung phones close background apps aggressively).
-
-<img src="docs/phone-demo.gif" width="300" align="right" alt="clipmind on a Galaxy S24 Ultra: a clip copied on the Mac arrives, is pasted into Notes, and the Send clip tile is added">
-
-Real screenshots from a Galaxy S24 Ultra paired with a MacBook Air.
+3. Allow notifications, and set **Battery → Unrestricted** for kopiboard (Samsung phones close background apps aggressively).
 
 | Direction | How |
 |---|---|
@@ -143,11 +139,11 @@ Real screenshots from a Galaxy S24 Ultra paired with a MacBook Air.
 
 The phone dials your computer directly on the same Wi-Fi. It tries the address in the QR code first, then addresses that worked before, then Bonjour discovery, so pairing connects immediately even on routers that block discovery. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
 
-**Sync modes:** `clipmind mode everywhere` (nearby + relay, the default), `clipmind mode nearby` (same network only, like Apple's), or `clipmind mode internet` (relay only), or the same choice in the Devices tab.
+**Sync modes:** `kopiboard mode everywhere` (nearby + relay, the default), `kopiboard mode nearby` (same network only, like Apple's), or `kopiboard mode internet` (relay only), or the same choice in the Devices tab.
 
 Or open `http://127.0.0.1:8765`: type a query, use ↑/↓ to move, and press Enter to copy.
 
-To start the agent at login, tick **Start clipmind when I log in** in the Devices tab, or run `clipmind autostart on`.
+To start the agent at login, tick **Start kopiboard when I log in** in the Devices tab, or run `kopiboard autostart on`.
 
 ## Evaluation
 
@@ -165,7 +161,7 @@ A synthetic week of realistic history (50 clips: shell commands, SQL, links, not
 
 Measured on a MacBook Air M1 with the local ONNX model. Hybrid finds the right clip in the top 5 for 34 of 35 queries.
 
-What the numbers show: the keyword and semantic retrievers fail on different queries. Keyword search misses paraphrases ("undo last commit" → `git reset --soft HEAD~1`), and vector search alone ranks the exact match lower when a query has a distinctive token (a ticket ID, a flag). Fusing them is what lifts hit@5 from 0.89 to 0.97. Vector-only hit@1 is low because most clipboard queries are short and keyword-heavy, which is the argument for hybrid rather than pure embeddings. The offline hash-embedder baseline (`CLIPMIND_EMBEDDER=hash`) scores 0.74 / 0.91 / 0.82, and CI tracks both.
+What the numbers show: the keyword and semantic retrievers fail on different queries. Keyword search misses paraphrases ("undo last commit" → `git reset --soft HEAD~1`), and vector search alone ranks the exact match lower when a query has a distinctive token (a ticket ID, a flag). Fusing them is what lifts hit@5 from 0.89 to 0.97. Vector-only hit@1 is low because most clipboard queries are short and keyword-heavy, which is the argument for hybrid rather than pure embeddings. The offline hash-embedder baseline (`KOPIBOARD_EMBEDDER=hash`) scores 0.74 / 0.91 / 0.82, and CI tracks both.
 
 ### Secret guard: precision and recall
 
@@ -221,7 +217,7 @@ Not covered in v1: metadata (when you copy, roughly how much) is visible to the 
 ## Project layout
 
 ```
-clipmind/
+kopiboard/
   clipboard.py     OS watcher, concealed-type detection, loop prevention
   secret_guard.py  credential regexes, assignment + entropy rules, masking
   crypto.py        group key, relay token, SecretBox sealing, pairing codes

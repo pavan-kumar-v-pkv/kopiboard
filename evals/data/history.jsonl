@@ -11,7 +11,7 @@
 {"key":"sql_index","days_ago":7,"hour":11,"text":"CREATE INDEX CONCURRENTLY idx_orders_customer ON orders(customer_id);"}
 {"key":"pip_install","days_ago":1,"hour":9,"text":"pip install --break-system-packages -e '.[dev]'"}
 {"key":"venv","days_ago":6,"hour":20,"text":"python3 -m venv .venv && source .venv/bin/activate"}
-{"key":"curl_health","days_ago":0,"hour":12,"text":"curl -s https://relay.clipmind.dev/health | jq ."}
+{"key":"curl_health","days_ago":0,"hour":12,"text":"curl -s https://relay.kopiboard.dev/health | jq ."}
 {"key":"curl_post","days_ago":5,"hour":15,"text":"curl -X POST localhost:8000/api/v1/agents/run -H 'Content-Type: application/json' -d '{\"query\": \"summarise KRIs\"}'"}
 {"key":"lsof_port","days_ago":2,"hour":10,"text":"lsof -i :8765 | awk 'NR>1 {print $2}' | xargs kill -9"}
 {"key":"ffmpeg_gif","days_ago":3,"hour":21,"text":"ffmpeg -i demo.mov -vf 'fps=12,scale=900:-1' -loop 0 demo.gif"}

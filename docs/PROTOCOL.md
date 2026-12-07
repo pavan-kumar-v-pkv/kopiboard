@@ -1,4 +1,4 @@
-# clipmind sync protocol (v1)
+# kopiboard sync protocol (v1)
 
 ## Goals
 
@@ -20,10 +20,10 @@ The relay sees `token` at auth time, but can't go backwards from it to `K`
 
 ## Pairing
 
-Creating a group (Devices tab, or `clipmind init`) generates `K` and shows a pairing code:
+Creating a group (Devices tab, or `kopiboard init`) generates `K` and shows a pairing code:
 
 ```
-clipmind1:<base64url({"v":1,"r":"<relay url>","k":"<base64url K>","h":["192.168.0.10:8766", ...]})>
+kopiboard1:<base64url({"v":1,"r":"<relay url>","k":"<base64url K>","h":["192.168.0.10:8766", ...]})>
 ```
 
 `h` is optional: up to 8 local `ip:port` addresses of the device that made the code, private
@@ -62,7 +62,7 @@ buffered message with `seq > since`.
 
 ## Nearby (LAN) transport
 
-Each agent listens on TCP 8766 and advertises `_clipmind._tcp.local.` over mDNS with TXT
+Each agent listens on TCP 8766 and advertises `_kopiboard._tcp.local.` over mDNS with TXT
 `g=<BLAKE2b(K, "clipmind-mdns")[:8] hex>` (group tag) and `d=<device_id>`. Peers with a
 matching tag connect; only the device with the smaller id dials, to avoid duplicate links.
 
@@ -106,3 +106,10 @@ of scope for v1.
   v2 would add a signed device list and a re-key message.
 * **Per-device signing keys (Ed25519)**, so a compromised device can be identified and evicted.
 * **Noise/TLS on the LAN link** for forward secrecy (today clips are sealed with the long-term group key).
+
+## Naming note
+
+The project was called clipmind before it was renamed to kopiboard. The key-derivation labels
+(`clipmind-relay`, `clipmind-lan`, `clipmind-mdns`) keep the old name on purpose: they're inputs to
+BLAKE2b, so renaming them would change every derived token and key. Pairing codes starting with
+`clipmind1:` are still accepted; new codes start with `kopiboard1:`.

@@ -5,20 +5,37 @@ plugins {
 }
 
 android {
-    namespace = "dev.clipmind.app"
+    namespace = "dev.kopiboard.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.clipmind.app"
+        applicationId = "dev.kopiboard.app"
         minSdk = 29          // Android 10
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI run number, so every published build counts as a newer version and installs as an update.
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    // One fixed key for every published APK. Android only lets an app update over an installed copy
+    // signed with the same key; CI's debug keys are random per run, which made updates fail with
+    // "App not installed". The key lives in GitHub secrets (see docs/SETUP.md), never in the repo.
+    val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let { file(it) }
+    signingConfigs {
+        if (keystoreFile != null && keystoreFile.exists()) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = "kopiboard"
+                keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 
-from clipmind.embed import HashEmbedder
-from clipmind.search import parse_query, search
-from clipmind.store import Store, content_hash
+from kopiboard.embed import HashEmbedder
+from kopiboard.search import parse_query, search
+from kopiboard.store import Store, content_hash
 
 NOW = datetime(2026, 11, 21, 13, 0)  # a Saturday
 

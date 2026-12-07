@@ -17,7 +17,7 @@ jobs:
         with: { python-version: "${{ matrix.python }}" }
       - run: pip install -e ".[dev]"
       - run: pytest -q
-        env: { CLIPMIND_EMBEDDER: hash }
+        env: { KOPIBOARD_EMBEDDER: hash }
   evals:
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +37,7 @@ jobs:
           PY
       - name: Retrieval eval (hash baseline + bge-small)
         run: |
-          CLIPMIND_EMBEDDER=hash python evals/retrieval_eval.py --json results-hash.json
-          CLIPMIND_EMBEDDER=fast python evals/retrieval_eval.py --json results-bge.json
+          KOPIBOARD_EMBEDDER=hash python evals/retrieval_eval.py --json results-hash.json
+          KOPIBOARD_EMBEDDER=fast python evals/retrieval_eval.py --json results-bge.json
       - uses: actions/upload-artifact@v4
         with: { name: eval-results, path: "results-*.json" }

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from clipmind.crypto import relay_token
+from kopiboard.crypto import relay_token
 from relay import server
 
 

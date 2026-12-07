@@ -1,7 +1,7 @@
 <resources>
-    <style name="Theme.Clipmind" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Kopiboard" parent="android:Theme.Material.Light.NoActionBar" />
 
-    <style name="Theme.Clipmind.Transparent" parent="android:Theme.Translucent.NoTitleBar">
+    <style name="Theme.Kopiboard.Transparent" parent="android:Theme.Translucent.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:backgroundDimEnabled">false</item>

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from clipmind.crypto import PairingInfo, Sealer, new_group_key, relay_token, room_id_for_token
+from kopiboard.crypto import PairingInfo, Sealer, new_group_key, relay_token, room_id_for_token
 
 
 def test_seal_roundtrip():
@@ -36,7 +36,7 @@ def test_tampering_rejected():
 def test_pairing_code_roundtrip():
     key = new_group_key()
     code = PairingInfo("wss://relay.example.com", key).encode()
-    assert code.startswith("clipmind1:")
+    assert code.startswith("kopiboard1:")
     info = PairingInfo.decode(code)
     assert info.key == key and info.relay_url == "wss://relay.example.com"
 
