@@ -49,7 +49,7 @@ jobs:
             --prerelease --title "Android app (latest build)" \
             --notes "APK built from main by CI. Install on Android 10+: open this page on your phone, download kopiboard-android.apk, allow installs from your browser."
           gh release upload android-latest kopiboard-android.apk --clobber
-          gh release edit android-latest --notes "APK built from main by CI (commit ${GITHUB_SHA::7}, build ${GITHUB_RUN_NUMBER}, ${SIGNED}-signed). Install on Android 10+: open this page on your phone, download kopiboard-android.apk, allow installs from your browser. If Android says App not installed, uninstall the old kopiboard first (one time only, see docs/SETUP.md)."
+          gh release edit android-latest --notes "APK built from main by CI (commit ${GITHUB_SHA::7}, build ${GITHUB_RUN_NUMBER}, ${SIGNED}-signed). Install on Android 10+: open this page on your phone, download kopiboard-android.apk, allow installs from your browser. If Android says App not installed, uninstall the old app (clipmind, or an earlier kopiboard build) first. One time only, see docs/SETUP.md."
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
