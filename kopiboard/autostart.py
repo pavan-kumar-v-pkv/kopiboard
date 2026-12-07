@@ -43,7 +43,7 @@ def migrate_legacy() -> bool:
     """If start-at-login was on under the old name, switch it to the new one. Returns True if it did."""
     try:
         if _legacy_exists():
-            enable()  # removes the old entry and installs the new one
+            enable(start_now=False)  # called from a running agent: never start a second copy
             return True
     except Exception:
         pass
@@ -126,17 +126,34 @@ def is_enabled() -> bool:
     return _linux_path().exists()
 
 
-def enable() -> str:
-    """Returns a short human-readable description of what was installed."""
+def agent_running(port: int | None = None) -> bool:
+    """Is a kopiboard agent already serving on this machine (whoever started it)?"""
+    import socket
+    if port is None:
+        from .config import load_settings
+        port = load_settings().ui_port
+    with socket.socket() as probe:
+        probe.settimeout(0.3)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def enable(start_now: bool | None = None) -> str:
+    """Install start-at-login. Returns a short description of what was installed.
+
+    start_now: also launch it immediately (macOS). Defaults to "only if no agent is running": starting
+    a second copy next to a running one makes them fight over the ports, and re-loading the job from
+    inside the agent that launchd itself started would kill that agent."""
     _remove_legacy()
     system, command = platform.system(), _command()
+    if start_now is None:
+        start_now = not agent_running()
     if system == "Darwin":
         path = _mac_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(mac_plist(command, data_dir() / "agent.log"))
-        # Load now so it starts without a re-login; ignore failure, it still loads at next login.
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
-        subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)], capture_output=True)
+        if start_now:  # otherwise it loads at next login
+            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+            subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)], capture_output=True)
         return f"LaunchAgent installed: {path}"
     if system == "Windows":
         import winreg
@@ -153,7 +170,10 @@ def disable() -> None:
     _remove_legacy()
     system = platform.system()
     if system == "Darwin":
-        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
+        # Don't unload while an agent is running: if launchd started it, that would kill the very
+        # window the user just clicked in. Without the plist it won't start at the next login.
+        if not agent_running():
+            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)
         _mac_path().unlink(missing_ok=True)
     elif system == "Windows":
         import winreg

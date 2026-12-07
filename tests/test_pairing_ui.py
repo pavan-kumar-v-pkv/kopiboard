@@ -111,7 +111,7 @@ def test_agent_restarts_transports_when_pairing_changes(make_engine):
         await a.start()
         await b.start()
         for _ in range(100):  # transports start in background tasks
-            if a.lan._server:
+            if a.lan and a.lan._server:
                 break
             await asyncio.sleep(0.02)
         assert b.lan is None  # not paired: nothing running
@@ -220,3 +220,50 @@ def test_old_clipmind_folder_is_migrated(tmp_path, monkeypatch):
     assert (d / "settings.json").read_text() == '{"device_name": "Mac"}'
     path = sqlite3.connect(d / "history.db").execute("SELECT blob_path FROM items").fetchone()[0]
     assert path == str(d / "blobs" / "a.png") and open(path, "rb").read() == b"png"
+
+
+def test_transport_retries_until_its_port_is_free(make_engine):
+    """A busy port at startup (another copy shutting down) must not leave nearby sync dead."""
+    import socket
+    e = make_engine("mac")
+    e.send = None
+    e.settings.relay_url = None
+    e.settings.lan_discovery = False
+    blocker = socket.socket()
+    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    blocker.bind(("0.0.0.0", 0))
+    blocker.listen()
+    e.settings.lan_port = blocker.getsockname()[1]
+
+    async def scenario():
+        a = Agent(e)
+        a.RETRY_SECONDS = 0.2
+        await a.start()
+        for _ in range(50):
+            if "nearby" in a.errors:
+                break
+            await asyncio.sleep(0.05)
+        assert "nearby" in a.errors          # port taken: reported, not fatal
+        blocker.close()                      # the other copy goes away
+        for _ in range(100):
+            if a.lan and a.lan._server and "nearby" not in a.errors:
+                break
+            await asyncio.sleep(0.05)
+        assert a.lan._server is not None and "nearby" not in a.errors
+        await a.stop()
+
+    asyncio.run(scenario())
+
+
+def test_enable_from_a_running_agent_does_not_start_a_second_copy(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(autostart.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(autostart, "_mac_path", lambda: tmp_path / "dev.kopiboard.agent.plist")
+    monkeypatch.setattr(autostart, "_remove_legacy", lambda: None)
+    monkeypatch.setattr(autostart.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(autostart, "agent_running", lambda port=None: True)
+    autostart.enable()
+    assert (tmp_path / "dev.kopiboard.agent.plist").exists() and calls == []
+    monkeypatch.setattr(autostart, "agent_running", lambda port=None: False)
+    autostart.enable()
+    assert any("bootstrap" in c for c in calls)

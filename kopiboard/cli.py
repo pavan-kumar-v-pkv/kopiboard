@@ -166,22 +166,25 @@ def run(ui: bool = typer.Option(True, help="Serve the local window"),
         sync: bool = typer.Option(True, help="Sync with paired devices"),
         verbose: bool = typer.Option(False, "-v")):
     """Watch the clipboard, sync with your devices, and serve the window at 127.0.0.1:8765."""
+    from .autostart import agent_running
+    if ui and agent_running():
+        # Exit cleanly (status 0) so a login item doesn't keep relaunching a second copy.
+        typer.echo("kopiboard is already running: http://127.0.0.1:%d" % load_settings().ui_port)
+        return
     _run_agent(ui, sync, verbose, open_browser=False)
 
 
 @app.command("app")
 def open_app(verbose: bool = typer.Option(False, "-v")):
     """Open the kopiboard window (starts the agent if it isn't running). The easy way to pair devices."""
-    import socket
     import webbrowser
+    from .autostart import agent_running
     port = load_settings().ui_port
     url = f"http://127.0.0.1:{port}"
-    with socket.socket() as probe:
-        probe.settimeout(0.3)
-        if probe.connect_ex(("127.0.0.1", port)) == 0:  # already running (e.g. started at login)
-            webbrowser.open(url)
-            typer.echo(f"kopiboard is already running: {url}")
-            return
+    if agent_running(port):  # already running (e.g. started at login): just open the window
+        webbrowser.open(url)
+        typer.echo(f"kopiboard is already running: {url}")
+        return
     _run_agent(ui=True, sync=True, verbose=verbose, open_browser=True)
 
 
