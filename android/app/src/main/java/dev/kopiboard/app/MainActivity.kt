@@ -248,7 +248,8 @@ private fun HowToCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("How it works", style = MaterialTheme.typography.titleMedium)
             Text("• Computer → phone: automatic. Copy on your Mac, paste here.")
-            Text("• Phone → computer: tap the \"Send clip\" Quick Settings tile, the notification button, or Share → Send to computer.")
+            Text("• Phone → computer: tap the \"Send clip\" Quick Settings tile, the notification button, or Share → Copy to computer.")
+            Text("• Files, either way: Share → Send file to computer from any app. On the computer, drop files on the kopiboard window. Same Wi-Fi only.")
             Text(
                 "Android doesn't let any app read your clipboard in the background, so this direction needs one tap.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -56,7 +56,7 @@ class SendClipboardActivity : ComponentActivity() {
     }
 }
 
-/** "Share → Send to computer" from any app: text or an image. */
+/** "Share → Copy to computer" from any app: text or an image, onto the computer's clipboard. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -1,6 +1,7 @@
 name: android
 on:
   push:
+    branches: [main]   # never on tag pushes: an old commit's workflow could publish an unsigned build
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**"]
