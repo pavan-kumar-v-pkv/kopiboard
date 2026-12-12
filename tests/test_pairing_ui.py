@@ -258,6 +258,7 @@ def test_transport_retries_until_its_port_is_free(make_engine):
 def test_enable_from_a_running_agent_does_not_start_a_second_copy(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(autostart.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(autostart.os, "getuid", lambda: 501, raising=False)  # faking macOS on Windows CI
     monkeypatch.setattr(autostart, "_mac_path", lambda: tmp_path / "dev.kopiboard.agent.plist")
     monkeypatch.setattr(autostart, "_remove_legacy", lambda: None)
     monkeypatch.setattr(autostart.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
