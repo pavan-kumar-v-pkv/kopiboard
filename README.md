@@ -8,7 +8,7 @@ Copy on your Mac and paste on your Windows PC, the way Apple's Universal Clipboa
 
 <sub>The local window with sample data: "last tuesday" becomes a date filter, a screenshot sent from the phone is found by its text, the API key was blocked from syncing, and devices pair by scanning a QR.</sub>
 
-> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search and the secret guard work and are tested, including end to end between a MacBook Air (M1), a Galaxy S24 Ultra and a OnePlus Nord 2.
+> Status: v0.1. The desktop agent (macOS, Windows, Linux), the Android app, the zero-knowledge relay, hybrid search, the secret guard and file sharing work and are tested; clip sync has been tested end to end between a MacBook Air (M1), a Galaxy S24 Ultra and a OnePlus Nord 2.
 
 ---
 
@@ -126,6 +126,13 @@ kopiboard search "invoice screenshot" --copy 1
 kopiboard history
 ```
 
+**5. Send files** (devices on the same Wi-Fi; or drag files onto the window)
+
+```bash
+kopiboard send report.pdf                 # to every nearby device
+kopiboard send photos.zip --to galaxy     # to one device (name match)
+```
+
 ### Android
 
 Download `kopiboard-android.apk` from the [android-latest release](../../releases/tag/android-latest) on your phone, install it (allow installs from your browser), then:
@@ -137,8 +144,8 @@ Download `kopiboard-android.apk` from the [android-latest release](../../release
 | Direction | How |
 |---|---|
 | Computer → phone | Automatic. A foreground service keeps the connection open and puts each new clip on the phone's clipboard. |
+| Phone → computer | One tap: the **Send clip** Quick Settings tile, the notification's **Send clipboard** button, or **Share → Copy to computer** from any app. Android 10+ doesn't let any app read the clipboard in the background, so this can't be fully automatic. |
 | Files, either way | Computer: drop files on the window or use **Send a file…**. Phone: **Share → Send file to computer** from Photos, Files or any app. Received files land in Downloads and in the history list. Same Wi-Fi only. |
-| Phone → computer | One tap: the **Send clip** Quick Settings tile, the notification's **Send clipboard** button, or **Share → Send to computer** from any app. Android 10+ doesn't let any app read the clipboard in the background, so this can't be fully automatic. |
 
 The phone dials your computer directly on the same Wi-Fi. It tries the address in the QR code first, then addresses that worked before, then Bonjour discovery, so pairing connects immediately even on routers that block discovery. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
 
@@ -181,7 +188,7 @@ The one known miss is a 26-character random password with no label. Its entropy 
 ```bash
 python evals/retrieval_eval.py --show-misses
 python evals/secret_eval.py --show-errors
-pytest -q        # 56 tests: end-to-end sync through the relay, nearby sync with real mDNS discovery, intruder rejection
+pytest -q        # 83 tests: end-to-end sync through the relay, nearby sync with real mDNS discovery, intruder rejection, file transfers
 cd android && ./gradlew testDebugUnitTest   # Android crypto + secret guard must match the Python implementation byte-for-byte
 ```
 
@@ -212,9 +219,12 @@ Not covered in v1: metadata (when you copy, roughly how much) is visible to the 
 - [x] Universal clipboard: Bonjour discovery, direct authenticated LAN sync, nearby-only mode, handoff window
 - [x] Retrieval and secret evals in CI
 - [x] **Android app** (Kotlin + Compose): automatic computer→phone, Quick Settings tile / notification / Share for phone→computer, QR pairing, nearby + relay
+- [x] Pairing from the window (QR + code, live re-pair, no restart), start at login, window updates live
+- [x] **File sharing** between computers and phones over the nearby connection (chunked, checksummed, up to 4 GB)
+- [x] Global hotkey: **⌥V** clipboard history on macOS through [WinMode](https://github.com/pavan-kumar-v-pkv/winmode), reading kopiboard's history
 - [ ] Android: clipboard history search on the phone, Material You widget
-- [ ] Menu-bar/tray app with a global hotkey (Tauri)
-- [ ] Files and copied file paths
+- [ ] Files over the relay (when devices aren't on the same network), resumable transfers
+- [ ] Copied file paths (copy a file in Finder/Explorer, paste it on the other computer)
 - [ ] PAKE short pairing codes, key rotation, per-device Ed25519 keys
 - [ ] Lazy transfer for large images (send a promise, fetch on paste via NSPasteboard providers / Windows delayed rendering)
 - [ ] "Ask your clipboard": a local LLM answers questions over history ("what was the PNR for my Delhi flight?")
@@ -227,19 +237,25 @@ kopiboard/
   secret_guard.py  credential regexes, assignment + entropy rules, masking
   crypto.py        group key, relay token, SecretBox sealing, pairing codes
   engine.py        ingest pipeline for local and remote clips, metrics
+  files.py         file sharing: chunking, reassembly, checksum, safe names
+  agent.py         runs and restarts the relay + nearby transports (live re-pairing, retries)
+  autostart.py     start at login (LaunchAgent / Windows Run key / XDG autostart)
+  config.py        settings, data folder (and migration from the clipmind name)
+  qr.py            pairing QR codes
   store.py         SQLite + FTS5 + embeddings, dedupe, retention
   search.py        query parser (time/type), BM25 + vector, RRF fusion
   embed.py         bge-small (ONNX) or offline hash embedder
   ocr.py           Apple Vision / Windows OCR / Tesseract
   sync.py          relay WebSocket client with backoff and catch-up
   lan.py           universal clipboard: mDNS discovery, mutual-auth direct links
-  web.py, static/  local search UI + JSON API (/api/search, /api/metrics)
-  cli.py           init, join, run, search, history, stats, reindex
+  web.py, static/  local window + JSON API: search, pairing, devices, file upload/transfers, live events (SSE)
+  cli.py           app, run, autostart, send, init, join, pair-code, search, history, stats, reindex
 relay/             zero-knowledge relay server + Dockerfile
 android/           Android app: Java crypto core (tested against PyNaCl vectors), Kotlin transports, service, UI
 evals/             retrieval + secret-guard evals and datasets
-tests/             56 tests incl. end-to-end relay and nearby sync
-docs/PROTOCOL.md   wire format, key derivation, threat model, v2 plan
+tests/             83 tests incl. end-to-end relay sync, nearby sync and file transfers
+docs/PROTOCOL.md   wire format, key derivation, file transfer, threat model, v2 plan
+docs/SETUP.md      step-by-step setup, daily use, troubleshooting
 ```
 
 ## License
