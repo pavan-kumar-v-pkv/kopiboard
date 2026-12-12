@@ -129,8 +129,12 @@ private fun MainScreen(engine: Engine) {
                 }
                 items(recent, key = { it.id }) { clip ->
                     ClipRow(clip) {
-                        engine.copyToClipboard(clip)
-                        Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                        if (clip.kind == "file") {
+                            FileShare.open(ctx, clip)
+                        } else {
+                            engine.copyToClipboard(clip)
+                            Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
                 item { SettingsCard(engine) { engine.unpair(); SyncService.stop(ctx); paired = false } }
@@ -282,7 +286,11 @@ private fun ClipRow(clip: Clip, onClick: () -> Unit) {
             )
         }
         Text(
-            if (clip.kind == "image") "Image" else clip.text,
+            when (clip.kind) {
+                "image" -> "Image"
+                "file" -> "📄 ${clip.text}" + if (clip.outgoing) "" else "  ·  in Downloads/kopiboard"
+                else -> clip.text
+            },
             maxLines = 3, overflow = TextOverflow.Ellipsis, fontFamily = if (clip.kind == "text") FontFamily.Monospace else null,
         )
         HorizontalDivider(Modifier.padding(top = 6.dp))

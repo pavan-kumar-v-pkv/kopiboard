@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">kopiboard</string>
     <string name="tile_label">Send clip</string>
-    <string name="share_label">Send to computer</string>
+    <string name="share_label">Copy to computer</string>
+    <string name="share_file_label">Send file to computer</string>
 </resources>

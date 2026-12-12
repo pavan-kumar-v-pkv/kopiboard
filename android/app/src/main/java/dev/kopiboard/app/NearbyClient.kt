@@ -50,6 +50,30 @@ class NearbyClient(
         return ok
     }
 
+    fun devices(): List<Pair<String, String>> = peers.map { it.key to it.value.name }
+
+    /**
+     * File chunks: wait while a peer's outgoing queue is over 4 MB (OkHttp refuses to queue more
+     * than 16 MB), so a big file never piles up in memory. Returns how many peers it went to.
+     */
+    fun sendBlocking(envelope: String): Int {
+        var reached = 0
+        for (p in peers.values) {
+            var waited = 0
+            while (p.ws.queueSize() > 4L * 1024 * 1024 && waited < 60_000 && running) {
+                Thread.sleep(20); waited += 20
+            }
+            if (p.ws.send(envelope)) reached++
+        }
+        return reached
+    }
+
+    /** Wait until queued data has been handed to the network (end of a file transfer). */
+    fun awaitDrained(timeoutMs: Long = 60_000) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end && peers.values.any { it.ws.queueSize() > 0 }) Thread.sleep(50)
+    }
+
     fun start() {
         running = true
         startDiscovery()

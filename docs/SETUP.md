@@ -93,6 +93,8 @@ The QR code includes your computer's current local address, so the phone connect
 | Copy on a computer, paste on another computer | Just copy. It arrives on the other one's clipboard. |
 | Copy on a computer, paste on the phone | Just copy. It's on the phone's clipboard and in the app's **Recent** list. |
 | Copy on the phone, paste on a computer | Copy, then tap the **Send clip** tile (or the notification button, or Share → **Send to computer**). Android doesn't let apps read the clipboard in the background, so this needs one tap. |
+| Send a file computer → phone or computer | Drag it onto the kopiboard window (or **Send a file…**), pick the device. It lands in the other device's Downloads (`Downloads/kopiboard` on Android). From the terminal: `kopiboard send report.pdf --to galaxy`. |
+| Send a file phone → computer | In Photos, Files or any app: **Share → Send file to computer**. It lands in the computer's Downloads and shows up in the window. |
 | Find something you copied days ago | Open the window (`kopiboard app` or the bookmark) → type what you remember: *"docker command last tuesday"*, *"screenshot invoice"*. ↑/↓ then Enter copies it. |
 | Copy a password | Nothing to do. Passwords, API keys and tokens are detected and never sent to other devices. |
 

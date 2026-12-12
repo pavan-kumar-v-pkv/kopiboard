@@ -80,6 +80,30 @@ class ShareActivity : ComponentActivity() {
     }
 }
 
+/** "Send file to computer" in the share sheet: any file type, one or many. */
+class FileShareActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val engine = (application as KopiboardApp).engine
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> emptyList()
+        }
+        val msg = when {
+            !engine.isPaired -> SendResult.NotPaired.message
+            uris.isEmpty() -> "Nothing to send"
+            else -> {
+                SyncService.sendFiles(this, uris)
+                if (uris.size == 1) "Sending to your computer…" else "Sending ${uris.size} files to your computer…"
+            }
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+}
+
 /** If the clip was queued because the service was just starting, give it a moment to connect. */
 private suspend fun ComponentActivity.finishWith(engine: Engine, result: SendResult) {
     var shown = result

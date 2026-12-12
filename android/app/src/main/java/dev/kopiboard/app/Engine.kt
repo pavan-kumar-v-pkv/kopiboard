@@ -28,9 +28,9 @@ interface Transport {
 
 data class Clip(
     val id: String,
-    val kind: String,          // "text" | "image"
-    val text: String,
-    val imagePath: String?,
+    val kind: String,          // "text" | "image" | "file"
+    val text: String,          // file: its name
+    val imagePath: String?,    // image: local path; file: content URI
     val source: String,        // device name
     val ts: Long,              // epoch millis
     val outgoing: Boolean,
@@ -79,6 +79,10 @@ class Engine(private val ctx: Context) {
 
     fun key(): ByteArray? = prefs.groupKey
     val isPaired: Boolean get() = key() != null
+
+    /** Set by SyncService while the nearby connection is up; file sharing uses it directly. */
+    @Volatile var nearby: NearbyClient? = null
+    val files: FileShare by lazy { FileShare(ctx, this) }
 
     fun register(t: Transport) = transports.add(t)
     fun unregister(t: Transport) = transports.remove(t)
@@ -157,7 +161,9 @@ class Engine(private val ctx: Context) {
         } catch (e: Exception) {
             return // wrong group or tampered: drop silently
         }
-        if (msg.optString("device_id") == prefs.deviceId || msg.optString("type") != "clip") return
+        if (msg.optString("device_id") == prefs.deviceId) return
+        if (msg.optString("type") == "file") { files.onChunk(msg); return } // chunks dedupe themselves
+        if (msg.optString("type") != "clip") return
         val id = msg.optString("id")
         if (id.isEmpty() || markSeen(id)) return // same clip via relay and nearby: apply once
 
@@ -217,11 +223,17 @@ class Engine(private val ctx: Context) {
         return File(dir, "$id.png").apply { writeBytes(png) }
     }
 
+    fun addFileClip(id: String, name: String, uri: String, source: String, outgoing: Boolean) {
+        addRecent(Clip(id, "file", name, uri, source, System.currentTimeMillis(), outgoing))
+        updateStatus { it.copy(lastEvent = if (outgoing) "Sent $name" else "File from $source: $name") }
+    }
+
     private fun addRecent(clip: Clip) {
         _recent.update { list ->
             val next = (listOf(clip) + list.filter { it.id != clip.id }).take(Prefs.MAX_RECENT)
-            // drop image files that fell off the list
-            list.filter { old -> next.none { it.id == old.id } }.forEach { old -> old.imagePath?.let { File(it).delete() } }
+            // drop image files that fell off the list (received files stay in Downloads)
+            list.filter { old -> old.kind == "image" && next.none { it.id == old.id } }
+                .forEach { old -> old.imagePath?.let { File(it).delete() } }
             next
         }
         prefs.saveRecent(_recent.value)

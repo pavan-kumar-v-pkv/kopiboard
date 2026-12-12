@@ -27,6 +27,7 @@ kopiboard treats your clipboard as **searchable memory**:
 | Searchable history | keyword, if any | hybrid keyword + semantic, with time and type filters |
 | Text inside screenshots | ✗ | ✓ OCR (Apple Vision / Windows OCR / Tesseract) |
 | Never syncs secrets | ✗ | ✓ 18 credential formats + entropy + password-manager hints |
+| Send files between devices | separate app | ✓ any file, any size up to 4 GB, encrypted, straight to Downloads |
 
 ## How it works
 
@@ -52,6 +53,7 @@ flowchart LR
 * **Secret guard.** Provider regexes (AWS, GitHub, OpenAI, Anthropic, Slack, Stripe, private keys, JWTs, DB URLs…), `password=` style assignments, and length-aware entropy. Detected secrets are never synced. By default they're not stored either, or they can be stored masked.
 * **Crypto.** One 32-byte group key per set of devices. It's moved by pairing code or QR and never through the relay. The relay routes by a keyed-BLAKE2b token, so it can't read, alter or forge clips. Full details are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 * **Universal clipboard (nearby sync).** Each agent advertises itself over mDNS/Bonjour and connects directly to your other devices on the same network. Devices prove they hold the group key through mutual challenge-response, so a stranger on the café Wi-Fi can't join. Clips go peer-to-peer in a few milliseconds. With a relay also configured, clips travel both paths and the receiver deduplicates by message id. A **handoff window** (120 s by default) means only fresh clips replace what's on your clipboard. Older ones, like the relay backlog after your laptop wakes up, go into history only.
+* **File sharing.** Drag files onto the window (or "Send a file…", or `kopiboard send FILE --to phone`), or on Android use **Share → Send file to computer**. A file travels as 512 KB chunks over the nearby connection, each one sealed exactly like a clip and carrying the file's metadata, so chunks can arrive in any order or twice. The receiver writes them into a temp file at their offset, checks the SHA-256 of the whole file, and only then moves it into Downloads (`Downloads/kopiboard` on Android), never overwriting an existing file. The sender waits for each chunk to reach the socket before sealing the next, so a 4 GB file never sits in memory. Received names are sanitised, so a name like `../../.ssh/authorized_keys` can't escape the folder.
 * **Search.** The query parser pulls out time ("last tuesday", "yesterday", "3 days ago") and type ("screenshot") filters. BM25 (FTS5) and vector search then run in parallel and merge with Reciprocal Rank Fusion plus a small recency prior. Embeddings run locally: `bge-small-en-v1.5` via ONNX, or a dependency-free n-gram hash embedder as fallback.
 * **OCR.** Runs in a background worker using the OS engine. A screenshot of a key gets its OCR text masked before indexing.
 
@@ -135,6 +137,7 @@ Download `kopiboard-android.apk` from the [android-latest release](../../release
 | Direction | How |
 |---|---|
 | Computer → phone | Automatic. A foreground service keeps the connection open and puts each new clip on the phone's clipboard. |
+| Files, either way | Computer: drop files on the window or use **Send a file…**. Phone: **Share → Send file to computer** from Photos, Files or any app. Received files land in Downloads and in the history list. Same Wi-Fi only. |
 | Phone → computer | One tap: the **Send clip** Quick Settings tile, the notification's **Send clipboard** button, or **Share → Send to computer** from any app. Android 10+ doesn't let any app read the clipboard in the background, so this can't be fully automatic. |
 
 The phone dials your computer directly on the same Wi-Fi. It tries the address in the QR code first, then addresses that worked before, then Bonjour discovery, so pairing connects immediately even on routers that block discovery. It uses the same mutual-auth handshake and encryption as the desktop, and falls back to the relay if one is configured. Secrets copied on the phone are caught by the same guard (ported to Java and checked against the Python rules in CI) and never leave the phone.
@@ -193,6 +196,8 @@ cd android && ./gradlew testDebugUnitTest   # Android crypto + secret guard must
 | Password manager copies get synced | Concealed-type hints from the OS are respected |
 | You paste an API key | Secret guard on send *and* receive; masked or dropped |
 | Someone on the same Wi-Fi connects to your agent | Mutual challenge-response proves group-key possession before any data flows; clips are still sealed |
+| A peer sends a file named `../../something` | Names are reduced to a plain file name and saved inside Downloads only; nothing is ever overwritten or opened automatically |
+| A file is corrupted or tampered with in transit | Every chunk is authenticated, and the whole file's SHA-256 is checked before it's saved; failures are discarded |
 | Same clip arrives via LAN and relay | Deduplicated by message id; applied once |
 | Stale clip overwrites your clipboard after wake | 120 s handoff window; older clips go to history only |
 | A website talks to the local UI | UI binds to 127.0.0.1 with a Host-header check (DNS rebinding) and a custom header on writes (CSRF) |

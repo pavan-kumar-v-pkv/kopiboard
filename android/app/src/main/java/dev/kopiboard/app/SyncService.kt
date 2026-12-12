@@ -10,6 +10,9 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.IBinder
+import android.widget.Toast
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +61,27 @@ class SyncService : Service() {
             return START_NOT_STICKY
         }
         if (relay == null && nearby == null) startTransports()
+        if (intent?.action == ACTION_SEND_FILES) sendFiles(intent)
         return START_STICKY
+    }
+
+    /** Files shared to kopiboard. The read permission for the URIs came with the intent's ClipData. */
+    private fun sendFiles(intent: Intent) {
+        val clip = intent.clipData ?: return
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        scope.launch(Dispatchers.IO) {
+            // a fresh start: give the nearby connection a few seconds to come up
+            for (i in 0 until 40) {
+                if (engine.nearby?.devices()?.isNotEmpty() == true) break
+                delay(250)
+            }
+            for (uri in uris) {
+                val outcome = engine.files.send(uri)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@SyncService, outcome.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun startTransports() {
@@ -66,7 +89,7 @@ class SyncService : Service() {
         if (!engine.prefs.relayUrl.isNullOrBlank() && !engine.prefs.nearbyOnly) {
             relay = RelayClient(engine, http).also { engine.register(it); it.start() }
         }
-        nearby = NearbyClient(this, engine, http).also { engine.register(it); it.start() }
+        nearby = NearbyClient(this, engine, http).also { engine.register(it); engine.nearby = it; it.start() }
 
         scope.launch {
             engine.status.collect { s ->
@@ -87,6 +110,7 @@ class SyncService : Service() {
         netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         relay?.let { it.stop(); engine.unregister(it) }
         nearby?.let { it.stop(); engine.unregister(it) }
+        engine.nearby = null
         relay = null
         nearby = null
         engine.updateStatus { SyncStatus() }
@@ -122,6 +146,18 @@ class SyncService : Service() {
     companion object {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "dev.kopiboard.app.STOP"
+        const val ACTION_SEND_FILES = "dev.kopiboard.app.SEND_FILES"
+
+        fun sendFiles(ctx: Context, uris: List<android.net.Uri>) {
+            if (uris.isEmpty()) return
+            val data = android.content.ClipData.newRawUri("files", uris[0])
+            uris.drop(1).forEach { data.addItem(android.content.ClipData.Item(it)) }
+            val i = Intent(ctx, SyncService::class.java).setAction(ACTION_SEND_FILES)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            i.clipData = data
+            (ctx.applicationContext as KopiboardApp).engine.prefs.syncEnabled = true
+            ContextCompat.startForegroundService(ctx, i)
+        }
 
         fun start(ctx: Context) {
             val engine = (ctx.applicationContext as KopiboardApp).engine

@@ -58,6 +58,25 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FileShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_file_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Kopiboard.Transparent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".SyncService"
             android:exported="false"

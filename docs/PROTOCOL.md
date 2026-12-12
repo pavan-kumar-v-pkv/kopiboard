@@ -113,3 +113,19 @@ The project was called clipmind before it was renamed to kopiboard. The key-deri
 (`clipmind-relay`, `clipmind-lan`, `clipmind-mdns`) keep the old name on purpose: they're inputs to
 BLAKE2b, so renaming them would change every derived token and key. Pairing codes starting with
 `clipmind1:` are still accepted; new codes start with `kopiboard1:`.
+
+## Files
+
+A file is sent as `ceil(size / 524288)` sealed messages (at least one), over nearby connections only:
+
+```json
+{"type": "file", "id": "<32 hex>", "name": "report.pdf", "size": 1234567, "mime": "application/pdf",
+ "sha256": "<64 hex, whole file>", "chunks": 3, "chunk": 0, "data_b64": "<up to 524288 bytes>",
+ "ts": 1765550000.0, "device": "PKV's MacBook Air", "device_id": "<id>"}
+```
+
+The envelope id is `<file id>.<chunk>`. Receivers check that `chunks` matches `size`, that each
+chunk except the last is exactly 512 KB and the last one is the remainder, write chunks at
+`chunk × 524288` in a temp file, and ignore chunks they already have. When every chunk is in, the
+SHA-256 must match before the file is moved into Downloads under a sanitised, non-clashing name.
+Transfers with no new chunk for 10 minutes are discarded. Limit: 4 GiB.

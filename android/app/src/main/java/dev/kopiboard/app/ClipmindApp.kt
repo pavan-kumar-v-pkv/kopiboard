@@ -13,10 +13,14 @@ class KopiboardApp : Application() {
             description = "Shows that kopiboard is connected to your computer"
             setShowBadge(false)
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val files = NotificationChannel(CHANNEL_FILES, "Files", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Files sent and received between your devices"
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, files))
     }
 
     companion object {
         const val CHANNEL_SYNC = "sync"
+        const val CHANNEL_FILES = "files"
     }
 }
