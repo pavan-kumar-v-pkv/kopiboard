@@ -76,6 +76,7 @@ class Settings:
     static_peers: list = field(default_factory=list)  # ["100.101.42.7:8766", ...]
     nearby_only: bool = False           # don't use the relay even if configured
     apply_window_seconds: int = 120     # remote clips older than this go to history only
+    download_dir: str | None = None     # received files; default ~/Downloads
 
     @property
     def paired(self) -> bool:

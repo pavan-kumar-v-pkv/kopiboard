@@ -63,6 +63,9 @@ class Engine:
         # transports: name -> fn(envelope) -> bool (relay and/or nearby LAN)
         self.senders: dict[str, Callable[[dict], object]] = {}
         self._seen: OrderedDict[str, None] = OrderedDict()
+        from .files import FileTransfers
+        self.files = FileTransfers(self, download_dir=Path(settings.download_dir) if settings.download_dir else None,
+                                   incoming_dir=self.blob_dir.parent / "incoming")
         self.apply_to_clipboard: Callable[[str, bytes | str], None] | None = None  # set by watcher
         self._lock = threading.Lock()
 
@@ -205,7 +208,17 @@ class Engine:
         except (ValueError, KeyError):
             self.metrics.decrypt_failures += 1
             return IngestResult(None, False, "decrypt failed")
-        if msg.get("device_id") == self.settings.device_id or msg.get("type") != "clip":
+        if msg.get("device_id") == self.settings.device_id:
+            return IngestResult(None, False, "ignored")
+        if msg.get("type") == "file":
+            # chunks dedupe themselves (by transfer id + index); keep them out of the clip LRU
+            status = self.files.on_chunk(msg)
+            item = None
+            if status == "received":
+                t = self.files.transfers.get(str(msg.get("id")))
+                item = self.store.get(t.item_id) if t and t.item_id else None
+            return IngestResult(item, False, status)
+        if msg.get("type") != "clip":
             return IngestResult(None, False, "ignored")
         if self._mark_seen(str(msg.get("id", ""))):
             self.metrics.duplicates += 1

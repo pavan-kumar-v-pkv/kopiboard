@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS items (
     id            INTEGER PRIMARY KEY,
     uid           TEXT UNIQUE NOT NULL,
     created_at    REAL NOT NULL,
-    kind          TEXT NOT NULL CHECK (kind IN ('text','image')),
-    content       TEXT NOT NULL DEFAULT '',   -- clip text, or OCR text for images
-    blob_path     TEXT,                       -- image file under blobs/
+    kind          TEXT NOT NULL CHECK (kind IN ('text','image','file')),
+    content       TEXT NOT NULL DEFAULT '',   -- clip text, OCR text for images, file name for files
+    blob_path     TEXT,                       -- image under blobs/, or the received file's path
     source_device TEXT,
     content_hash  TEXT NOT NULL,
     masked        INTEGER NOT NULL DEFAULT 0, -- 1 if secrets were masked before storing
@@ -74,6 +74,8 @@ class Item:
                    r["source_device"], bool(r["masked"]), bool(r["pinned"]))
 
     def preview(self, n: int = 120) -> str:
+        if self.kind == "file":
+            return f"[file] {self.content}"[:n]
         if self.kind == "image":
             label = "[image]"
             return f"{label} {self.content[:n - 8]}".strip() if self.content else label
@@ -92,12 +94,35 @@ class Store:
         self._db = sqlite3.connect(self.path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
+        self._migrate_kinds()
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
         self.embedder = embedder or get_embedder()
         self.history_limit = history_limit
         # Bumped on every change to the list, so the window can refresh itself (see /api/events).
         self.revision = 0
+
+    def _migrate_kinds(self) -> None:
+        """Databases made before file sharing only allow kind text/image. SQLite can't change a
+        CHECK constraint, so rebuild the table once, keeping ids (the search index and the
+        embeddings refer to them). Foreign keys stay off so dropping the old table doesn't
+        cascade-delete the embeddings."""
+        row = self._db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='items'").fetchone()
+        if not row or "'file'" in row[0]:
+            return
+        new_sql = row[0].replace("CHECK (kind IN ('text','image'))", "CHECK (kind IN ('text','image','file'))")
+        new_sql = new_sql.replace("CREATE TABLE items", "CREATE TABLE items_new", 1)
+        self._db.execute("PRAGMA foreign_keys=OFF")
+        try:
+            with self._db:
+                self._db.execute("DROP TABLE IF EXISTS items_new")
+                self._db.execute(new_sql)
+                self._db.execute("INSERT INTO items_new SELECT * FROM items")
+                self._db.execute("DROP TABLE items")  # also drops its indexes and triggers
+                self._db.execute("ALTER TABLE items_new RENAME TO items")
+        finally:
+            self._db.execute("PRAGMA foreign_keys=ON")
+        # SCHEMA (run next) recreates the indexes and FTS triggers.
 
     # ---------- writes ----------
     def add(self, *, uid: str, kind: str, content: str, chash: str, blob_path: str | None = None,

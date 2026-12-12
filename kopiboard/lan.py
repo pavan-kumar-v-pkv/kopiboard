@@ -76,6 +76,33 @@ class LanNode:
             asyncio.run_coroutine_threadsafe(self._safe_send(ws, data), self._loop)
         return True
 
+    def devices(self) -> list[dict]:
+        return [{"id": pid, "name": name} for pid, (_, _, name) in list(self.peers.items())]
+
+    def send_blocking(self, envelope: dict, only: set | None = None, timeout: float = 60.0) -> int:
+        """Thread-safe send that waits until the message is written to each peer's socket
+        (backpressure for file transfers). Returns how many peers it reached."""
+        if not (self._loop and self.peers):
+            return 0
+        data = json.dumps(envelope)
+        futures = [asyncio.run_coroutine_threadsafe(self._checked_send(ws, data), self._loop)
+                   for pid, (ws, _, _) in list(self.peers.items()) if not only or pid in only]
+        reached = 0
+        for f in futures:
+            try:
+                reached += bool(f.result(timeout))
+            except Exception:
+                pass
+        return reached
+
+    @staticmethod
+    async def _checked_send(ws, data: str) -> bool:
+        try:
+            await ws.send(data)
+            return True
+        except Exception:
+            return False
+
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self.engine.add_sender("lan", self.send)

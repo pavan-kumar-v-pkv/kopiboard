@@ -28,6 +28,7 @@ def make_engine(home):
         d.mkdir(exist_ok=True)
         s = Settings(device_name=name, relay_url="ws://test", group_key_b64=group_key)
         e = Engine(s, Store(d / "h.db", embedder=HashEmbedder()), blob_dir=d / "blobs", ocr=ocr)
+        e.files.download_dir = d / "Downloads"  # never the real ~/Downloads in tests
         sent = []
         e.send = sent.append
         e.sent = sent

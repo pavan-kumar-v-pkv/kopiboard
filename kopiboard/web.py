@@ -35,9 +35,15 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
         return await call_next(request)
 
     def item_json(it, score=None, via=None):
-        return {"id": it.id, "kind": it.kind, "preview": it.preview(300), "content": it.content,
-                "created_at": it.created_at, "source": it.source_device, "masked": it.masked,
-                "pinned": it.pinned, "has_image": bool(it.blob_path), "score": score, "via": via}
+        d = {"id": it.id, "kind": it.kind, "preview": it.preview(300), "content": it.content,
+             "created_at": it.created_at, "source": it.source_device, "masked": it.masked,
+             "pinned": it.pinned, "has_image": it.kind == "image" and bool(it.blob_path),
+             "score": score, "via": via}
+        if it.kind == "file":
+            p = Path(it.blob_path) if it.blob_path else None
+            d["file"] = {"name": it.content, "exists": bool(p and p.exists()),
+                         "size": p.stat().st_size if p and p.exists() else None}
+        return d
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -47,16 +53,19 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
     async def events(request: Request, once: bool = False):
         """Server-sent events: one message whenever the clip list changes (new clip from any device,
         OCR text arriving, pin, delete), so the window updates without a reload."""
+        def current():
+            return f"{store.revision}:{engine.files.version}"
+
         async def stream():
-            last = store.revision
+            last = current()
             yield f"retry: 2000\ndata: {last}\n\n"
             idle = 0.0
             while not once:
                 await asyncio.sleep(0.3)
                 if await request.is_disconnected():
                     return
-                if store.revision != last:
-                    last, idle = store.revision, 0.0
+                if current() != last:
+                    last, idle = current(), 0.0
                     yield f"data: {last}\n\n"
                 else:
                     idle += 0.3
@@ -84,6 +93,46 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
             raise HTTPException(404)
         return FileResponse(it.blob_path, media_type="image/png")
 
+    # ------------------------------------------------------------- file sharing
+    @app.get("/api/devices")
+    def nearby_devices():
+        return {"devices": engine.files.nearby_devices() if engine.files.nearby_devices else []}
+
+    @app.get("/api/transfers")
+    def transfers():
+        return {"transfers": engine.files.list(), "download_dir": str(engine.files.download_dir)}
+
+    @app.post("/api/files")
+    async def send_file(request: Request, name: str, to: str = ""):
+        """Raw request body = the file. Streamed to disk, then sent in the background."""
+        from .files import MAX_FILE, safe_name
+        out_dir = engine.files.incoming_dir / "outgoing"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        tmp = out_dir / f"{time.time_ns()}-{safe_name(name)}"
+        size = 0
+        try:
+            with open(tmp, "wb") as f:
+                async for block in request.stream():
+                    size += len(block)
+                    if size > MAX_FILE:
+                        raise HTTPException(413, "Files over 4 GB aren't supported")
+                    f.write(block)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        t = engine.files.send_file(tmp, name=name, to={to} if to else None, delete_after=True)
+        if t.status == "failed":
+            raise HTTPException(409, t.error)
+        return t.json()
+
+    @app.post("/api/items/{item_id}/reveal")
+    def reveal(item_id: int):
+        it = store.get(item_id)
+        if not it or it.kind != "file" or not it.blob_path or not Path(it.blob_path).exists():
+            raise HTTPException(404, "The file is no longer there")
+        _reveal(Path(it.blob_path))
+        return {"ok": True}
+
     @app.post("/api/items/{item_id}/copy")
     def copy(item_id: int):
         it = store.get(item_id)
@@ -91,6 +140,8 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
             raise HTTPException(404)
         if it.masked:
             raise HTTPException(400, "masked secrets can't be copied back")
+        if it.kind == "file":
+            raise HTTPException(400, "files are opened from the Downloads folder")
         if engine.apply_to_clipboard:
             if it.kind == "image" and it.blob_path:
                 engine.apply_to_clipboard("image", Path(it.blob_path).read_bytes())
@@ -261,3 +312,16 @@ def create_app(engine: Engine, sync=None, lan=None, agent=None) -> FastAPI:
                 "device": settings.device_name, "device_id": settings.device_id}
 
     return app
+
+
+def _reveal(path: Path) -> None:
+    """Show the file in Finder / Explorer / the file manager."""
+    import platform
+    import subprocess
+    system = platform.system()
+    if system == "Darwin":
+        subprocess.Popen(["open", "-R", str(path)])
+    elif system == "Windows":
+        subprocess.Popen(["explorer", "/select,", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent)])

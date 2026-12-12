@@ -17,6 +17,9 @@ log = logging.getLogger("kopiboard.agent")
 class Agent:
     def __init__(self, engine: Engine, sync: bool = True):
         self.engine = engine
+        files = engine.files
+        files.nearby_send = lambda env, only=None: self.lan.send_blocking(env, only) if self.lan else 0
+        files.nearby_devices = lambda: self.lan.devices() if self.lan else []
         self.sync_enabled = sync
         self.client = None   # SyncClient | None
         self.lan = None      # LanNode | None

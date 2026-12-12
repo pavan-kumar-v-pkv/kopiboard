@@ -35,6 +35,20 @@
   .tabs button { background:none; border:0; color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; font:inherit; }
   .tabs button.on { background:var(--panel); color:var(--text); border:1px solid var(--line); }
   .hidden { display:none !important; }
+  .sendrow { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .sendrow select { padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; font-size:13px; }
+  .sendrow .hint { color:var(--muted); font-size:12px; }
+  #transfers { max-width:880px; margin:0 auto; padding:0 20px; }
+  .xfer { display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-top:8px; font-size:13px; }
+  .xfer .bar { flex:1; height:6px; background:var(--line); border-radius:3px; overflow:hidden; min-width:80px; }
+  .xfer .bar i { display:block; height:100%; background:var(--accent); }
+  .xfer.done .bar i { background:#3fb950; } .xfer.failed { border-color:#e06c75; }
+  .xfer .name { max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .xfer .sub { color:var(--muted); white-space:nowrap; }
+  .xfer button, .filecard button { background:none; border:1px solid var(--line); color:var(--text); border-radius:6px; padding:3px 8px; cursor:pointer; font:inherit; font-size:12px; }
+  .filecard { display:flex; align-items:center; gap:10px; margin-top:6px; }
+  .filecard .ic { font-size:22px; }
+  #drop { position:fixed; inset:0; background:rgba(15,17,21,.85); border:3px dashed var(--accent); display:flex; align-items:center; justify-content:center; font-size:22px; z-index:50; }
   .item.fresh { animation: fresh 1.6s ease-out; }
   @keyframes fresh { from { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
@@ -68,8 +82,16 @@
   <div class="row" id="searchbar" style="flex-direction:column; align-items:stretch; margin-top:10px">
     <input id="q" placeholder='Try: "docker command last tuesday" or "screenshot invoice"' autofocus autocomplete="off">
     <div id="parsed"></div>
+    <div class="sendrow" id="sendrow">
+      <button class="btn ghost" id="sendbtn">Send a file…</button>
+      <select id="sendto" class="hidden"></select>
+      <span class="hint" id="sendhint">or drop files anywhere on this window</span>
+      <input type="file" id="filepick" multiple class="hidden">
+    </div>
   </div>
 </header>
+<section id="transfers"></section>
+<div id="drop" class="hidden">Drop to send to your devices</div>
 <main id="list"></main>
 <main id="devices" class="hidden">
   <!-- not paired -->
@@ -165,6 +187,7 @@ function render() {
       <div class="meta">
         <span>${ago(r.created_at)}</span><span>${esc(r.source||"")}</span>
         ${r.kind==="image"?'<span class="tag">image</span>':""}
+        ${r.kind==="file"?'<span class="tag">file</span>':""}
         ${r.masked?'<span class="masked">secret masked</span>':""}
         ${r.pinned?'<span class="tag">pinned</span>':""}
         ${r.via?`<span class="tag">${r.via.join(" + ")}</span>`:""}
@@ -174,11 +197,14 @@ function render() {
         </span>
       </div>
       ${r.has_image?`<img class="thumb" src="/api/items/${r.id}/image" loading="lazy">`:""}
-      ${r.content?`<pre>${esc(r.content.slice(0, 1200))}</pre>`:""}
+      ${r.kind==="file" ? `<div class="filecard"><span class="ic">📄</span><b>${esc(r.content)}</b>
+          <span class="sub" style="color:var(--muted)">${r.file&&r.file.size!=null?size(r.file.size):""}</span>
+          ${r.file&&r.file.exists?'<button data-act="reveal">Show in folder</button>':'<span style="color:var(--muted)">moved or deleted</span>'}</div>`
+        : r.content?`<pre>${esc(r.content.slice(0, 1200))}</pre>`:""}
     </div>`).join("");
 }
 
-let seen = new Set(), fresh = new Set();
+let seen = new Set(), fresh = new Set(), lastNearby = null;
 async function run(keepSelection = false) {
   const q = $("#q").value;
   const res = await fetch("/api/search?k=40&q=" + encodeURIComponent(q)).then(r => r.json());
@@ -193,8 +219,20 @@ async function run(keepSelection = false) {
   render();
 }
 
+function size(n) {
+  if (n < 1024) return n + " B";
+  const u = ["KB","MB","GB"]; let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < 2);
+  return n.toFixed(n < 10 ? 1 : 0) + " " + u[i];
+}
+async function reveal(id) {
+  const r = await fetch(`/api/items/${id}/reveal`, {method:"POST", headers:H});
+  if (!r.ok) toast((await r.json().catch(()=>({}))).detail || "Can't find the file");
+}
+
 async function copy(i) {
   const r = results[i]; if (!r) return;
+  if (r.kind === "file") return reveal(r.id);
   const resp = await fetch(`/api/items/${r.id}/copy`, {method:"POST", headers:H});
   toast(resp.ok ? "Copied" : "Can't copy masked secret");
 }
@@ -210,9 +248,65 @@ $("#list").addEventListener("click", async e => {
   const i = +el.dataset.i, r = results[i], act = e.target.dataset.act;
   if (act === "pin") { await fetch(`/api/items/${r.id}/pin?pinned=${!r.pinned}`, {method:"POST", headers:H}); return run(); }
   if (act === "del") { await fetch(`/api/items/${r.id}`, {method:"DELETE", headers:H}); return run(); }
+  if (act === "reveal") return reveal(r.id);
   copy(i);
 });
 
+
+// ---------------------------------------------------------------- file sharing
+let nearby = [];
+async function loadNearby() {
+  nearby = (await fetch("/api/devices").then(r => r.json()).catch(() => ({devices: []}))).devices;
+  const sel = $("#sendto"), cur = sel.value;
+  sel.innerHTML = (nearby.length > 1 ? '<option value="">All nearby devices</option>' : "") +
+    nearby.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  sel.classList.toggle("hidden", nearby.length === 0);
+  $("#sendhint").textContent = nearby.length ? "or drop files anywhere on this window"
+    : "Files go to devices on the same Wi-Fi. None connected right now.";
+}
+async function sendFiles(files) {
+  for (const f of files) {
+    const to = $("#sendto").value;
+    const r = await fetch(`/api/files?name=${encodeURIComponent(f.name)}&to=${encodeURIComponent(to)}`,
+                          {method: "POST", headers: H, body: f});
+    if (!r.ok) toast((await r.json().catch(()=>({}))).detail || "Couldn't send " + f.name);
+  }
+  loadTransfers();
+}
+$("#sendbtn").onclick = () => $("#filepick").click();
+$("#filepick").onchange = e => { sendFiles([...e.target.files]); e.target.value = ""; };
+let dragDepth = 0;
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; dragDepth++; $("#drop").classList.remove("hidden"); e.preventDefault(); });
+window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $("#drop").classList.add("hidden"); } });
+window.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $("#drop").classList.add("hidden");
+  sendFiles([...e.dataTransfer.files]);
+});
+
+async function loadTransfers() {
+  const data = await fetch("/api/transfers").then(r => r.json()).catch(() => ({transfers: []}));
+  const recent = data.transfers.filter(t => t.status === "active" || Date.now()/1000 - t.updated < 300).slice(0, 6);
+  $("#transfers").innerHTML = recent.map(t => {
+    const pct = t.size ? Math.round(100 * t.done / t.size) : 100;
+    const verb = t.direction === "send" ? "to" : "from";
+    const state = t.status === "failed" ? `Failed: ${esc(t.error)}`
+      : t.status === "done" ? (t.direction === "send" ? "Sent" : "Saved to Downloads")
+      : `${size(t.done)} of ${size(t.size)}`;
+    return `<div class="xfer ${t.status}">
+      <span>${t.direction === "send" ? "⇡" : "⇣"}</span>
+      <span class="name">${esc(t.name)}</span>
+      <span class="sub">${verb} ${esc(t.device)}</span>
+      <span class="bar"><i style="width:${pct}%"></i></span>
+      <span class="sub">${state}</span>
+      ${t.direction === "receive" && t.status === "done" && t.item_id ? `<button data-reveal="${t.item_id}">Show</button>` : ""}
+    </div>`;
+  }).join("");
+}
+$("#transfers").onclick = e => { const id = e.target.dataset.reveal; if (id) reveal(id); };
 
 // ---------------------------------------------------------------- devices tab
 async function api(method, url, body) {
@@ -225,6 +319,7 @@ function showTab(t) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   $("#list").classList.toggle("hidden", t !== "clips");
   $("#searchbar").classList.toggle("hidden", t !== "clips");
+  $("#transfers").classList.toggle("hidden", t !== "clips");
   $("#devices").classList.toggle("hidden", t !== "devices");
   if (t === "devices") loadDevices(); else $("#q").focus();
   history.replaceState(null, "", t === "devices" ? "#devices" : "#");
@@ -301,6 +396,8 @@ async function status() {
   try {
     const m = await fetch("/api/metrics").then(r => r.json());
     lastMetrics = m; renderDevList();
+    const names = (m.nearby_devices || []).join("|");
+    if (names !== lastNearby) { lastNearby = names; loadNearby(); }
     const near = (m.nearby_devices||[]), online = m.relay_connected || near.length;
     const where = near.length ? `nearby: ${near.join(", ")}` : (m.relay_connected ? "synced via relay" : "offline");
     $("#status").innerHTML = `<span class="dot ${online?"on":""}"></span>${m.paired ? where : '<a href="#devices" onclick="showTab(\'devices\');return false" style="color:var(--accent)">connect devices</a>'} · ${m.items} clips · ${m.blocked_secret} secrets blocked`;
@@ -314,9 +411,14 @@ function liveRefresh() {
   if ($("#list").classList.contains("hidden")) { dirty = true; return; }  // on Devices tab: refresh on return
   clearTimeout(liveTimer); liveTimer = setTimeout(() => { run(true); status(); }, 150);
 }
-let firstEvent = true;
+let firstEvent = true, lastRev = null, lastFiles = null;
 const events = new EventSource("/api/events");
-events.onmessage = () => { if (firstEvent) { firstEvent = false; return; } liveRefresh(); };
+events.onmessage = ev => {
+  const [rev, files] = String(ev.data).split(":");
+  if (files !== lastFiles) { lastFiles = files; loadTransfers(); }
+  if (firstEvent) { firstEvent = false; lastRev = rev; return; }
+  if (rev !== lastRev) { lastRev = rev; liveRefresh(); }
+};
 events.onopen = () => { if (!firstEvent) liveRefresh(); };  // reconnected after sleep: catch up
 document.querySelector('[data-tab="clips"]').addEventListener("click", () => { if (dirty) { dirty = false; run(true); } });
 fetch("/api/pairing").then(r => r.json()).then(p => { if (location.hash === "#devices" || !p.paired) showTab("devices"); });

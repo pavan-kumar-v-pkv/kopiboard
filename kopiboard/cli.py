@@ -2,6 +2,7 @@
 
   kopiboard app                                open the window: pair devices, search, settings (start here)
   kopiboard autostart on                       launch at login so you never have to start it again
+  kopiboard send report.pdf --to "Galaxy"      send files to your devices on the same Wi-Fi
   kopiboard init --relay ws://my-server:8787   create a device group, print the pairing code (CLI way)
   kopiboard join <code>                        add this device to the group (CLI way)
   kopiboard run                                watch clipboard + sync + local UI at 127.0.0.1:8765
@@ -14,6 +15,8 @@ import asyncio
 import base64
 import logging
 from datetime import datetime
+
+from pathlib import Path
 
 import typer
 
@@ -186,6 +189,52 @@ def open_app(verbose: bool = typer.Option(False, "-v")):
         typer.echo(f"kopiboard is already running: {url}")
         return
     _run_agent(ui=True, sync=True, verbose=verbose, open_browser=True)
+
+
+@app.command()
+def send(paths: list[Path] = typer.Argument(..., exists=True, dir_okay=False, help="Files to send"),
+         to: str = typer.Option("", "--to", help="Device name (default: every nearby device)")):
+    """Send files to your other devices on the same Wi-Fi. kopiboard must be running."""
+    import json
+    import time
+    import urllib.parse
+    import urllib.request
+    from .autostart import agent_running
+    port = load_settings().ui_port
+    base = f"http://127.0.0.1:{port}"
+    if not agent_running(port):
+        raise typer.BadParameter("kopiboard isn't running. Start it with: kopiboard app")
+    get = lambda path: json.loads(urllib.request.urlopen(base + path, timeout=5).read())
+    devices = get("/api/devices")["devices"]
+    target = ""
+    if to:
+        match = [d for d in devices if d["name"].lower() == to.lower()] or \
+                [d for d in devices if to.lower() in d["name"].lower()]
+        if not match:
+            raise typer.BadParameter(f"no nearby device called {to!r}. Nearby: "
+                                     + (", ".join(d["name"] for d in devices) or "none"))
+        target = match[0]["id"]
+    for path in paths:
+        q = urllib.parse.urlencode({"name": path.name, "to": target})
+        with open(path, "rb") as body:
+            req = urllib.request.Request(f"{base}/api/files?{q}", data=body, method="POST",
+                                         headers={"x-kopiboard": "1", "Content-Length": str(path.stat().st_size)})
+            try:
+                t = json.loads(urllib.request.urlopen(req, timeout=600).read())
+            except urllib.error.HTTPError as e:
+                detail = json.loads(e.read() or b"{}").get("detail", str(e))
+                typer.echo(f"✗ {path.name}: {detail}", err=True)
+                raise typer.Exit(1)
+        while t["status"] == "active":
+            time.sleep(0.3)
+            t = next((x for x in get("/api/transfers")["transfers"] if x["id"] == t["id"]), t)
+            pct = 100 * t["done"] // max(1, t["size"])
+            typer.echo(f"\r⇡ {path.name} → {t['device']}  {pct}%", nl=False)
+        typer.echo("")
+        if t["status"] != "done":
+            typer.echo(f"✗ {path.name}: {t['error']}", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"✓ sent {path.name}")
 
 
 @app.command()
