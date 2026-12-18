@@ -216,25 +216,39 @@ private fun StatusCard(engine: Engine, s: SyncStatus) {
             }, modifier = Modifier.fillMaxWidth()) { Text("Send my clipboard to computer") }
             if (s.running && s.nearby.isEmpty() && s.relay != "connected") {
                 var msg by remember { mutableStateOf<String?>(null) }
+                var pasted by remember { mutableStateOf("") }
+                // Same group: just learn the computer's current address. Different group: join it.
+                fun applyCode(raw: String): String = try {
+                    val code = PairingCode.decode(raw.trim())
+                    if (engine.prefs.groupKey?.contentEquals(code.key) == true) {
+                        engine.prefs.hintPeers = (code.hosts + engine.prefs.hintPeers).take(8).toSet()
+                        "Updated the computer's address. Connecting…"
+                    } else {
+                        engine.prefs.pair(code.relayUrl, code.key, code.hosts)
+                        "Joined the new group. Connecting…"
+                    }.also { SyncService.restart(ctx) }
+                } catch (e: IllegalArgumentException) {
+                    e.message ?: "That isn't a kopiboard code"
+                }
                 Text("Can't find it? Your computer's address may have changed. Open its kopiboard window → Devices → Show QR code, and scan it again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = {
                     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                     GmsBarcodeScanning.getClient(ctx, options).startScan()
-                        .addOnSuccessListener { res ->
-                            msg = try {
-                                val code = PairingCode.decode(res.rawValue ?: "")
-                                if (engine.prefs.groupKey?.contentEquals(code.key) == true) {
-                                    engine.prefs.hintPeers = (code.hosts + engine.prefs.hintPeers).take(8).toSet()
-                                    "Updated the computer's address. Connecting…"
-                                } else {
-                                    engine.prefs.pair(code.relayUrl, code.key, code.hosts)
-                                    "Joined the new group. Connecting…"
-                                }.also { SyncService.restart(ctx) }
-                            } catch (e: IllegalArgumentException) { e.message }
+                        .addOnSuccessListener { res -> msg = applyCode(res.rawValue ?: "") }
+                        .addOnFailureListener {
+                            msg = "The scanner didn't open (${it.message}). Update Google Play services, or paste the code below."
+                            Toast.makeText(ctx, "Scanner unavailable: paste the code instead", Toast.LENGTH_LONG).show()
                         }
-                        .addOnFailureListener { msg = "Scanner unavailable: ${it.message}" }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR again") }
+                Text("Or paste the code (Devices → Show QR code → Copy code on the computer):",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(pasted, { pasted = it }, label = { Text("kopiboard1:…") }, singleLine = true,
+                        modifier = Modifier.weight(1f))
+                    TextButton(onClick = { msg = applyCode(pasted); if (msg?.endsWith("Connecting…") == true) pasted = "" },
+                        enabled = pasted.isNotBlank()) { Text("Use") }
+                }
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
