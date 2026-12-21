@@ -138,9 +138,12 @@ class Engine:
         uid = new_message_id()
         item = self._store_image(uid, png, chash, self.settings.device_name)
         synced = False
-        if self.settings.sync_images and len(png) <= self.settings.max_image_bytes:
-            synced = self._send({"type": "clip", "id": uid, "kind": "image", "mime": "image/png",
-                                 "image_b64": base64.b64encode(png).decode()})
+        if self.settings.sync_images:
+            # Retina screenshots are often >8 MB; shrink them for the phone instead of dropping them
+            small = shrink_png(png, self.settings.max_image_bytes)
+            if small is not None:
+                synced = self._send({"type": "clip", "id": uid, "kind": "image", "mime": "image/png",
+                                     "image_b64": base64.b64encode(small).decode()})
         return IngestResult(item, synced, "" if synced else "image not synced (size/setting/unpaired)")
 
     def _store_image(self, uid: str, png: bytes, chash: str, source: str | None) -> Item:
@@ -255,6 +258,26 @@ class Engine:
 
 def _is_png(data: bytes) -> bool:
     return data[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def shrink_png(png: bytes, limit: int) -> bytes | None:
+    """Return png unchanged if it fits, else a downscaled copy under limit (None if impossible)."""
+    if len(png) <= limit:
+        return png
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png))
+        img.load()
+        scale = 0.8
+        for _ in range(8):
+            w, h = max(1, int(img.width * scale)), max(1, int(img.height * scale))
+            out = to_png(img.resize((w, h), Image.LANCZOS))
+            if len(out) <= limit:
+                return out
+            scale *= 0.8
+    except Exception:
+        log.exception("could not shrink image for sync")
+    return None
 
 
 def to_png(image) -> bytes:
