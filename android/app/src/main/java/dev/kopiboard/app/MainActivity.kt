@@ -163,12 +163,8 @@ private fun PairCard(onPaired: (PairingCode) -> Unit) {
             Text("On your Mac or PC, open the kopiboard window (kopiboard app) → Devices → Show QR code.")
             Text("Then scan it here, or paste the code below. (Terminal: kopiboard pair-code)",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = {
-                val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                GmsBarcodeScanning.getClient(ctx, options).startScan()
-                    .addOnSuccessListener { tryPair(it.rawValue) }
-                    .addOnFailureListener { error = "Scanner unavailable: ${it.message}. Paste the code instead." }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR code") }
+            val scan = rememberQrScanner { tryPair(it) }
+            Button(onClick = scan, modifier = Modifier.fillMaxWidth()) { Text("Scan QR code") }
             OutlinedTextField(
                 value = code, onValueChange = { code = it; error = null },
                 label = { Text("kopiboard1:…") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -232,15 +228,8 @@ private fun StatusCard(engine: Engine, s: SyncStatus) {
                 }
                 Text("Can't find it? Your computer's address may have changed. Open its kopiboard window → Devices → Show QR code, and scan it again.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = {
-                    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                    GmsBarcodeScanning.getClient(ctx, options).startScan()
-                        .addOnSuccessListener { res -> msg = applyCode(res.rawValue ?: "") }
-                        .addOnFailureListener {
-                            msg = "The scanner didn't open (${it.message}). Update Google Play services, or paste the code below."
-                            Toast.makeText(ctx, "Scanner unavailable: paste the code instead", Toast.LENGTH_LONG).show()
-                        }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR again") }
+                val rescan = rememberQrScanner { msg = applyCode(it) }
+                OutlinedButton(onClick = rescan, modifier = Modifier.fillMaxWidth()) { Text("Scan QR again") }
                 Text("Or paste the code (Devices → Show QR code → Copy code on the computer):",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -368,5 +357,22 @@ private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Opens Google's scanner; if that module is unavailable, falls back to our built-in camera scanner. */
+@androidx.compose.runtime.Composable
+fun rememberQrScanner(onCode: (String) -> Unit): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val fallback = androidx.activity.compose.rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        res.data?.getStringExtra(ScanActivity.EXTRA_CODE)?.let(onCode)
+    }
+    return {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(ctx, options).startScan()
+            .addOnSuccessListener { it.rawValue?.let(onCode) }
+            .addOnFailureListener { fallback.launch(android.content.Intent(ctx, ScanActivity::class.java)) }
     }
 }
